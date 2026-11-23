@@ -320,6 +320,12 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopEditorMutedEndsSoftC999, false);
             SetDefault(OsuSetting.SlopEditorZoomOut, false);
             SetDefault(OsuSetting.SlopEditorShowGrid, true);
+            SetDefault(OsuSetting.SlopEditorGridPerBeatmap, true);
+            SetDefault(OsuSetting.SlopEditorGridStartX, 256f);
+            SetDefault(OsuSetting.SlopEditorGridStartY, 192f);
+            SetDefault(OsuSetting.SlopEditorGridSpacing, 4f);
+            SetDefault(OsuSetting.SlopEditorGridRotation, 0f);
+            SetDefault(OsuSetting.SlopEditorGridType, 0);
             SetDefault(OsuSetting.SlopEditorRotateAroundSelection, true);
             SetDefault(OsuSetting.SlopEditorToolKeysSwapped, false);
             SetDefault(OsuSetting.SlopAngledFlipKeyMoved, false);
@@ -1000,6 +1006,24 @@ namespace osu.Game.Configuration
         /// Whether the positional snap grid is drawn in the compose screen.
         /// </summary>
         SlopEditorShowGrid,
+
+        /// <summary>
+        /// Whether the grid toolbox keeps its spacing per beatmap (stock behaviour), instead of remembering all grid settings globally.
+        /// </summary>
+        SlopEditorGridPerBeatmap,
+
+        /// <summary>
+        /// Global grid values, used when <see cref="SlopEditorGridPerBeatmap"/> is off.
+        /// </summary>
+        SlopEditorGridStartX,
+        SlopEditorGridStartY,
+        SlopEditorGridSpacing,
+        SlopEditorGridRotation,
+
+        /// <summary>
+        /// Stored as the index of the osu! ruleset's grid type, which isn't visible from here.
+        /// </summary>
+        SlopEditorGridType,
 
         /// <summary>
         /// Whether the rotation hotkeys and scroll rotation rotate around the selection, instead of around the centre of the playfield.

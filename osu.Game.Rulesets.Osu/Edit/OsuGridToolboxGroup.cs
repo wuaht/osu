@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
@@ -30,6 +31,11 @@ namespace osu.Game.Rulesets.Osu.Edit
 
         [Resolved]
         private IExpandingContainer? expandingContainer { get; set; }
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        private bool perBeatmap;
 
         /// <summary>
         /// X position of the grid's origin.
@@ -182,7 +188,10 @@ namespace osu.Game.Rulesets.Osu.Edit
                 () => GridType.Value = PositionSnapGridType.Circle,
                 () => new SpriteIcon { Icon = FontAwesome.Regular.Circle }));
 
-            GridLineSpacing.Value = editorBeatmap.GridSize;
+            perBeatmap = config.Get<bool>(OsuSetting.SlopEditorGridPerBeatmap);
+
+            if (perBeatmap)
+                GridLineSpacing.Value = editorBeatmap.GridSize;
         }
 
         protected override void LoadComplete()
@@ -225,7 +234,8 @@ namespace osu.Game.Rulesets.Osu.Edit
             {
                 spacingSlider.ContractedLabelText = $"S: {spacing.NewValue:#,0.##}";
                 SpacingVector.Value = new Vector2(spacing.NewValue);
-                editorBeatmap.GridSize = (int)spacing.NewValue;
+                if (perBeatmap)
+                    editorBeatmap.GridSize = (int)spacing.NewValue;
             }, true);
 
             GridLinesRotation.BindValueChanged(rotation =>
@@ -262,6 +272,29 @@ namespace osu.Game.Rulesets.Osu.Edit
 
                 Spacing = v.NewValue ? new Vector2(5) : new Vector2(15);
             }, true);
+
+            if (!perBeatmap)
+                loadAndTrackGlobalSettings();
+        }
+
+        private void loadAndTrackGlobalSettings()
+        {
+            // Must run after the default grid type button was selected above, or it would overwrite the restored type.
+            StartPositionX.Value = config.Get<float>(OsuSetting.SlopEditorGridStartX);
+            StartPositionY.Value = config.Get<float>(OsuSetting.SlopEditorGridStartY);
+            GridLineSpacing.Value = config.Get<float>(OsuSetting.SlopEditorGridSpacing);
+            // Rotation before type: rotation is disabled (read-only) once the type is circle.
+            GridLinesRotation.Value = config.Get<float>(OsuSetting.SlopEditorGridRotation);
+
+            int type = config.Get<int>(OsuSetting.SlopEditorGridType);
+            if (Enum.IsDefined(typeof(PositionSnapGridType), type))
+                GridType.Value = (PositionSnapGridType)type;
+
+            StartPositionX.BindValueChanged(v => config.SetValue(OsuSetting.SlopEditorGridStartX, v.NewValue));
+            StartPositionY.BindValueChanged(v => config.SetValue(OsuSetting.SlopEditorGridStartY, v.NewValue));
+            GridLineSpacing.BindValueChanged(v => config.SetValue(OsuSetting.SlopEditorGridSpacing, v.NewValue));
+            GridLinesRotation.BindValueChanged(v => config.SetValue(OsuSetting.SlopEditorGridRotation, v.NewValue));
+            GridType.BindValueChanged(v => config.SetValue(OsuSetting.SlopEditorGridType, (int)v.NewValue));
         }
 
         private float normalizeRotation(float rotation, float period)

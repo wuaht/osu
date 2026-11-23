@@ -425,6 +425,17 @@ namespace osu.Game.Localisation
             @"Shows the positional snap grid in the compose screen. Grid snapping keeps working while the grid is hidden.");
 
         /// <summary>
+        /// "Grid settings per beatmap"
+        /// </summary>
+        public static LocalisableString GridPerBeatmap => new TranslatableString(getKey(@"grid_per_beatmap"), @"Grid settings per beatmap");
+
+        /// <summary>
+        /// "When on, the grid spacing is saved in each beatmap and the rest resets when opening the editor. When off, all grid settings are remembered globally across beatmaps."
+        /// </summary>
+        public static LocalisableString GridPerBeatmapDescription => new TranslatableString(getKey(@"grid_per_beatmap_description"),
+            @"When on, the grid spacing is saved in each beatmap and the rest resets when opening the editor. When off, all grid settings are remembered globally across beatmaps.");
+
+        /// <summary>
         /// "Rotate around the selection"
         /// </summary>
         public static LocalisableString RotateAroundSelection => new TranslatableString(getKey(@"rotate_around_selection"), @"Rotate around the selection");

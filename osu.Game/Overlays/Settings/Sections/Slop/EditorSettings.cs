@@ -128,6 +128,12 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                 }),
                 new SettingsItemV2(new FormCheckBox
                 {
+                    Caption = SlopSettingsStrings.GridPerBeatmap,
+                    HintText = SlopSettingsStrings.GridPerBeatmapDescription,
+                    Current = config.GetBindable<bool>(OsuSetting.SlopEditorGridPerBeatmap),
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
                     Caption = SlopSettingsStrings.DrawScreenBorders,
                     HintText = SlopSettingsStrings.DrawScreenBordersDescription,
                     Current = config.GetBindable<bool>(OsuSetting.SlopEditorDrawScreenBorders),
