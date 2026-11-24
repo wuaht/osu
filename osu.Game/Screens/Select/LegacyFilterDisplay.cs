@@ -507,6 +507,8 @@ namespace osu.Game.Screens.Select
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Alpha = 0,
+                        // its scale-up would otherwise grow the card and shift it left around its centre origin.
+                        BypassAutoSizeAxes = Axes.Both,
                     },
                 };
             }
