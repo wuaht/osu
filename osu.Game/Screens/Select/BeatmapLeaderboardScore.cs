@@ -684,8 +684,8 @@ namespace osu.Game.Screens.Select
                         Text = Score.User.Username,
                         Font = OsuFont.Style.Heading2,
                         UseFullGlyphHeight = false,
-                        // like the gameplay leaderboard, friends' names are pink.
-                        Colour = Highlight == HighlightType.Friend ? colours.Pink1 : Colour4.White,
+                        // like stable, friends' names are yellow (pink is hard to read on the pink friend highlight).
+                        Colour = Highlight == HighlightType.Friend ? colours.Yellow : Colour4.White,
                     },
                 },
                 new Container
