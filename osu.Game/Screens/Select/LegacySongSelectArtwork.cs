@@ -897,6 +897,8 @@ namespace osu.Game.Screens.Select
         public LegacyBeatmapDetails()
         {
             AutoSizeAxes = Axes.Both;
+            // the title sits at stable's y = -3, which lazer's font metrics push off the top of the screen.
+            Margin = new MarginPadding { Top = 3 * LegacySongSelectComponent.STABLE_SCALE };
 
             InternalChildren = new Drawable[]
             {
