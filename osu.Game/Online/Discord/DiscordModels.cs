@@ -547,8 +547,17 @@ namespace osu.Game.Online.Discord
         [JsonIgnore]
         public bool IsImage => ContentType?.StartsWith(@"image/", StringComparison.Ordinal) == true || hasExtension(@".png", @".jpg", @".jpeg", @".gif", @".webp");
 
+        [JsonProperty("flags")]
+        public int Flags { get; set; }
+
+        /// <summary>
+        /// Whether this image may be animated. GIFs always are, and WebP and PNG can be, which Discord marks with a flag when it knows.
+        /// Images that turn out to have a single frame still display normally.
+        /// </summary>
         [JsonIgnore]
-        public bool IsAnimatedImage => ContentType == @"image/gif" || hasExtension(@".gif");
+        public bool IsAnimatedImage => (Flags & DiscordEmbedMedia.FLAG_IS_ANIMATED) != 0
+                                       || ContentType is @"image/gif" or @"image/webp" or @"image/apng"
+                                       || hasExtension(@".gif", @".webp");
 
         [JsonIgnore]
         public bool IsVideo => ContentType?.StartsWith(@"video/", StringComparison.Ordinal) == true || hasExtension(@".mp4", @".webm", @".mov");
@@ -585,12 +594,23 @@ namespace osu.Game.Online.Discord
         [JsonProperty("content_type")]
         public string? ContentType { get; set; }
 
+        [JsonProperty("flags")]
+        public int Flags { get; set; }
+
         /// <summary>
-        /// Whether this is a GIF. Links usually have a query (Discord's CDN always adds one), so only the path of the URL is checked.
+        /// Discord's flag for animated media, set on attachments and embed media.
+        /// </summary>
+        public const int FLAG_IS_ANIMATED = 1 << 5;
+
+        /// <summary>
+        /// Whether this image may be animated (a GIF, or an animated WebP or PNG). Links usually have a query (Discord's CDN always adds one),
+        /// so only the path of the URL is checked. Images that turn out to have a single frame still display normally.
         /// </summary>
         [JsonIgnore]
-        public bool IsGif => ContentType == @"image/gif"
-                             || (Uri.TryCreate(Url, UriKind.Absolute, out var uri) && uri.AbsolutePath.EndsWith(@".gif", StringComparison.OrdinalIgnoreCase));
+        public bool IsGif => (Flags & FLAG_IS_ANIMATED) != 0
+                             || ContentType is @"image/gif" or @"image/webp" or @"image/apng"
+                             || (Uri.TryCreate(Url, UriKind.Absolute, out var uri)
+                                 && (uri.AbsolutePath.EndsWith(@".gif", StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.EndsWith(@".webp", StringComparison.OrdinalIgnoreCase)));
     }
 
     public class DiscordEmbedAuthor

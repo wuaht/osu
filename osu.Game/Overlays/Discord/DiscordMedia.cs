@@ -41,6 +41,9 @@ using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Gif;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Formats.Webp;
+using SixLabors.ImageSharp.Metadata;
 
 namespace osu.Game.Overlays.Discord
 {
@@ -188,9 +191,9 @@ namespace osu.Game.Overlays.Discord
 
                 for (int i = 0; i < frameCount; i++)
                 {
-                    // The delay is in hundredths of a second. Browsers treat very short delays as 100ms, which GIFs rely on.
-                    int delay = image.Frames[i].Metadata.GetGifMetadata().FrameDelay;
-                    double duration = delay <= 1 ? 100 : delay * 10;
+                    // Browsers treat very short delays as 100ms, which animations rely on.
+                    double delay = frameDelay(image, image.Frames[i].Metadata);
+                    double duration = delay <= 10 ? 100 : delay;
 
                     var frame = image.Frames.CloneFrame(i);
                     var texture = renderer.CreateTexture(frame.Width, frame.Height);
@@ -206,6 +209,39 @@ namespace osu.Game.Overlays.Discord
                 Logger.Log($@"Failed to decode a Discord animation: {e.Message}", LoggingTarget.Network);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The delay of a frame in milliseconds, read from the metadata of the format the image was decoded from.
+        /// </summary>
+        private static double frameDelay(SixLabors.ImageSharp.Image image, ImageFrameMetadata metadata)
+        {
+            switch (image.Metadata.DecodedImageFormat)
+            {
+                case WebpFormat:
+                    return metadata.GetWebpMetadata().FrameDelay;
+
+                case PngFormat:
+                    return metadata.GetPngMetadata().FrameDelay.ToDouble() * 1000;
+
+                default:
+                    // GIF delays are in hundredths of a second.
+                    return metadata.GetGifMetadata().FrameDelay * 10;
+            }
+        }
+
+        /// <summary>
+        /// Discord's media proxy only serves the first frame of animated WebP images unless asked for the animation.
+        /// </summary>
+        public static string RequestAnimation(string url)
+        {
+            if (!url.Contains(@"discordapp.net", StringComparison.Ordinal) && !url.Contains(@"discordapp.com", StringComparison.Ordinal))
+                return url;
+
+            if (url.Contains(@"animated=", StringComparison.Ordinal))
+                return url;
+
+            return url + (url.Contains('?') ? '&' : '?') + @"animated=true";
         }
     }
 
@@ -467,7 +503,7 @@ namespace osu.Game.Overlays.Discord
             if (animated)
                 Task.Run(loadAnimation);
             else
-                textures.GetTextureAsync(url).ContinueWith(t => Schedule(() => onTextureLoaded(t)), TaskContinuationOptions.ExecuteSynchronously);
+                loadStaticFallback();
         }
 
         private void onTextureLoaded(Task<Texture?> task)
@@ -489,7 +525,7 @@ namespace osu.Game.Overlays.Discord
         {
             try
             {
-                byte[] data = await DiscordMedia.Download(url!, cancellation.Token).ConfigureAwait(false);
+                byte[] data = await DiscordMedia.Download(DiscordMedia.RequestAnimation(url!), cancellation.Token).ConfigureAwait(false);
 
                 if (cancellation.IsCancellationRequested)
                     return;
@@ -497,7 +533,10 @@ namespace osu.Game.Overlays.Discord
                 var frames = DiscordMedia.DecodeAnimation(renderer, data);
 
                 if (frames == null || frames.Length == 0)
+                {
+                    loadStaticFallback();
                     return;
+                }
 
                 Schedule(() =>
                 {
@@ -518,10 +557,19 @@ namespace osu.Game.Overlays.Discord
             }
             catch (Exception e)
             {
-                if (!cancellation.IsCancellationRequested)
-                    Logger.Log($@"Failed to load a Discord animation: {e.Message}", LoggingTarget.Network);
+                if (cancellation.IsCancellationRequested)
+                    return;
+
+                Logger.Log($@"Failed to load a Discord animation: {e.Message}", LoggingTarget.Network);
+                loadStaticFallback();
             }
         }
+
+        /// <summary>
+        /// Loads the image as a still, also used when an animation couldn't be downloaded or decoded.
+        /// </summary>
+        private void loadStaticFallback() =>
+            textures.GetTextureAsync(url).ContinueWith(t => Schedule(() => onTextureLoaded(t)), TaskContinuationOptions.ExecuteSynchronously);
 
         private void addContent(Drawable content)
         {
