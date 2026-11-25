@@ -273,18 +273,38 @@ namespace osu.Game.Screens.Edit.Compose.Components
             return true;
         }
 
+        private bool rotateBy90(int direction)
+        {
+            if (rotateAroundPlayfieldByHotkey(direction * 90))
+                return true;
+
+            var button = direction > 0 ? rotateClockwiseButton : rotateCounterClockwiseButton;
+
+            if (!canRotate.Value || button == null)
+                return false;
+
+            button.TriggerAction();
+            return true;
+        }
+
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
-            if (e.Repeat || !editorPresent)
+            if (e.Repeat)
                 return false;
 
             switch (e.Action)
             {
+                case GlobalAction.EditorRotateClockwise:
+                    return rotateBy90(1);
+
+                case GlobalAction.EditorRotateCounterclockwise:
+                    return rotateBy90(-1);
+
                 case GlobalAction.EditorRotateByCustomAngleClockwise:
-                    return rotateByCustomAngle(1);
+                    return editorPresent && rotateByCustomAngle(1);
 
                 case GlobalAction.EditorRotateByCustomAngleCounterclockwise:
-                    return rotateByCustomAngle(-1);
+                    return editorPresent && rotateByCustomAngle(-1);
             }
 
             return false;
@@ -299,10 +319,6 @@ namespace osu.Game.Screens.Edit.Compose.Components
             if (e.Repeat || !e.ControlPressed)
                 return false;
 
-            // these are the default key bindings of the custom angle rotation in the editor, which shouldn't fall back to rotating by 90 degrees.
-            if (e.AltPressed && editorPresent && (e.Key == Key.Comma || e.Key == Key.Period))
-                return false;
-
             switch (e.Key)
             {
                 case Key.G:
@@ -310,26 +326,6 @@ namespace osu.Game.Screens.Edit.Compose.Components
                         return false;
 
                     reverseButton.TriggerAction();
-                    return true;
-
-                case Key.Comma:
-                    if (rotateAroundPlayfieldByHotkey(-90))
-                        return true;
-
-                    if (!canRotate.Value || rotateCounterClockwiseButton == null)
-                        return false;
-
-                    rotateCounterClockwiseButton.TriggerAction();
-                    return true;
-
-                case Key.Period:
-                    if (rotateAroundPlayfieldByHotkey(90))
-                        return true;
-
-                    if (!canRotate.Value || rotateClockwiseButton == null)
-                        return false;
-
-                    rotateClockwiseButton.TriggerAction();
                     return true;
             }
 

@@ -233,6 +233,8 @@ namespace osu.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.L }, GlobalAction.EditorToggleAngledFlipControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.Alt, InputKey.Period }, GlobalAction.EditorRotateByCustomAngleClockwise),
             new KeyBinding(new[] { InputKey.Control, InputKey.Alt, InputKey.Comma }, GlobalAction.EditorRotateByCustomAngleCounterclockwise),
+            new KeyBinding(new[] { InputKey.Control, InputKey.Period }, GlobalAction.EditorRotateClockwise),
+            new KeyBinding(new[] { InputKey.Control, InputKey.Comma }, GlobalAction.EditorRotateCounterclockwise),
             new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.C }, GlobalAction.EditorCopyAsOsuFormat),
             new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.Up }, GlobalAction.EditorDoubleBPM),
             new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.Down }, GlobalAction.EditorHalveBPM),
@@ -824,6 +826,12 @@ namespace osu.Game.Input.Bindings
 
         [LocalisableDescription(typeof(SlopEditorStrings), nameof(SlopEditorStrings.HalveBPM))]
         EditorHalveBPM,
+
+        [LocalisableDescription(typeof(SlopEditorStrings), nameof(SlopEditorStrings.RotateClockwise))]
+        EditorRotateClockwise,
+
+        [LocalisableDescription(typeof(SlopEditorStrings), nameof(SlopEditorStrings.RotateCounterclockwise))]
+        EditorRotateCounterclockwise,
     }
 
     public enum GlobalActionCategory

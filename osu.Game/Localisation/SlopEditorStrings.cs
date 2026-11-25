@@ -170,6 +170,16 @@ namespace osu.Game.Localisation
         public static LocalisableString HalveBPM => new TranslatableString(getKey(@"halve_bpm"), @"Halve BPM");
 
         /// <summary>
+        /// "Rotate selection 90° clockwise"
+        /// </summary>
+        public static LocalisableString RotateClockwise => new TranslatableString(getKey(@"rotate_clockwise"), @"Rotate selection 90° clockwise");
+
+        /// <summary>
+        /// "Rotate selection 90° counterclockwise"
+        /// </summary>
+        public static LocalisableString RotateCounterclockwise => new TranslatableString(getKey(@"rotate_counterclockwise"), @"Rotate selection 90° counterclockwise");
+
+        /// <summary>
         /// "Rotation hotkey origin"
         /// </summary>
         public static LocalisableString RotationHotkeyOrigin => new TranslatableString(getKey(@"rotation_hotkey_origin"), @"Rotation hotkey origin");
