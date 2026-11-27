@@ -59,6 +59,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         private Container content = null!;
         private StreamPathLine pathLine = null!;
         private Container<DensityLabel> densityLabels = null!;
+        private Container<AngleLabel> angleLabels = null!;
 
         private int lastLineVersion = -1;
         private Vector2 lastLinePosition;
@@ -110,6 +111,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     AdditionalSnapPositions = () => currentStream.Circles.Select(c => c.Position),
                 },
                 densityLabels = new Container<DensityLabel> { RelativeSizeAxes = Axes.Both },
+                angleLabels = new Container<AngleLabel> { RelativeSizeAxes = Axes.Both },
             });
 
             pathVersion = stream.Path.Path.Version.GetBoundCopy();
@@ -145,6 +147,42 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             {
                 label.Position = stream.Path.Position + label.ControlPoint.Position + new Vector2(0, (float)stream.Path.Radius * 0.6f + 8);
                 label.UpdateText();
+            }
+
+            updateAngleLabels();
+        }
+
+        /// <summary>
+        /// Shows the angle between the neighbouring segments above each anchor that isn't at an end of the path.
+        /// </summary>
+        private void updateAngleLabels()
+        {
+            var controlPoints = stream!.Path.Path.ControlPoints;
+            int count = Math.Max(0, controlPoints.Count - 2);
+
+            while (angleLabels.Count > count)
+                angleLabels.Remove(angleLabels[^1], true);
+            while (angleLabels.Count < count)
+                angleLabels.Add(new AngleLabel());
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 position = controlPoints[i + 1].Position;
+                Vector2 toPrevious = controlPoints[i].Position - position;
+                Vector2 toNext = controlPoints[i + 2].Position - position;
+
+                var label = angleLabels[i];
+                label.Position = stream.Path.Position + position - new Vector2(0, (float)stream.Path.Radius * 0.6f + 8);
+
+                if (toPrevious.LengthSquared == 0 || toNext.LengthSquared == 0)
+                {
+                    label.Hide();
+                    continue;
+                }
+
+                float cos = Math.Clamp(Vector2.Dot(toPrevious, toNext) / (toPrevious.Length * toNext.Length), -1, 1);
+                label.Text = $"{MathHelper.RadiansToDegrees(MathF.Acos(cos)):0}°";
+                label.Show();
             }
         }
 
@@ -214,6 +252,42 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 c.Position -= first;
 
             stream.Path.Position += first;
+        }
+
+        /// <summary>
+        /// Displays the angle of the path at an anchor above it.
+        /// </summary>
+        private partial class AngleLabel : CompositeDrawable
+        {
+            private readonly OsuSpriteText text;
+
+            public LocalisableString Text
+            {
+                set => text.Text = value;
+            }
+
+            public AngleLabel()
+            {
+                Origin = Anchor.BottomCentre;
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+                CornerRadius = 4;
+
+                InternalChildren = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4.Black,
+                        Alpha = 0.6f,
+                    },
+                    text = new OsuSpriteText
+                    {
+                        Margin = new MarginPadding { Horizontal = 4, Vertical = 1 },
+                        Font = OsuFont.Default.With(size: 12, weight: FontWeight.Bold),
+                    },
+                };
+            }
         }
 
         /// <summary>
