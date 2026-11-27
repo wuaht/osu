@@ -45,9 +45,29 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         public readonly List<HitCircle> Circles = new List<HitCircle>();
 
         /// <summary>
+        /// A slider which replaced the last circle of the stream. It is moved along with the end of the stream.
+        /// </summary>
+        public Slider? EndSlider;
+
+        /// <summary>
+        /// Whether the parsed line had an <see cref="EndSlider"/>, which still has to be found in the beatmap.
+        /// </summary>
+        internal bool ExpectsEndSlider;
+
+        /// <summary>
+        /// The <see cref="Circles"/> followed by the <see cref="EndSlider"/>, if any.
+        /// </summary>
+        public IEnumerable<OsuHitObject> HitObjects => EndSlider == null ? Circles : Circles.Append<OsuHitObject>(EndSlider);
+
+        /// <summary>
         /// The times and positions <see cref="Circles"/> had when the stream last laid them out or accepted their changes.
         /// </summary>
         internal (double Time, Vector2 Position)[] Snapshot = Array.Empty<(double, Vector2)>();
+
+        /// <summary>
+        /// The time and position <see cref="EndSlider"/> had when the stream last laid it out or accepted its changes.
+        /// </summary>
+        internal (double Time, Vector2 Position) EndSliderSnapshot;
 
         private readonly Dictionary<PathControlPoint, double> densities = new Dictionary<PathControlPoint, double>();
 
@@ -434,6 +454,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// Format: <c>x,y,startTime,divisor,points,densities,version</c>, where <c>points</c> are <c>type:x:y</c> relative to the start position, separated by <c>|</c>,
         /// and <c>densities</c> are the densities of the respective points, separated by <c>|</c> and empty for points without a density.
         /// A density followed by <c>~</c> accelerates towards the next one.
+        /// Optionally followed by <c>,trimStart,trimEnd</c> and <c>,S</c> if the last position is taken by an <see cref="EndSlider"/>.
         /// Lines without a version (written before segments had constant densities) accelerate between all anchors.
         /// </summary>
         public string Serialise()
@@ -445,8 +466,11 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             string line = string.Join(',', format(Path.Position.X), format(Path.Position.Y), format(Path.StartTime), BeatDivisor.ToString(CultureInfo.InvariantCulture), pointsString, densitiesString, format_version);
 
-            if (TrimStart != 0 || TrimEnd != 0)
+            if (TrimStart != 0 || TrimEnd != 0 || EndSlider != null)
                 line += FormattableString.Invariant($",{TrimStart},{TrimEnd}");
+
+            if (EndSlider != null)
+                line += ",S";
 
             return line;
         }
@@ -482,6 +506,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     stream.TrimStart = Math.Max(0, int.Parse(parts[7], CultureInfo.InvariantCulture));
                     stream.TrimEnd = Math.Max(0, int.Parse(parts[8], CultureInfo.InvariantCulture));
                 }
+
+                stream.ExpectsEndSlider = parts.Length >= 10 && parts[9] == "S";
 
                 for (int i = 0; i < points.Length; i++)
                 {

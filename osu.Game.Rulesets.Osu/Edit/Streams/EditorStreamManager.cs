@@ -101,7 +101,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// <summary>
         /// Returns the stream <paramref name="hitObject"/> belongs to, if any.
         /// </summary>
-        public EditorStream? GetStream(HitObject hitObject) => hitObject is HitCircle circle ? streams.FirstOrDefault(s => s.Circles.Contains(circle)) : null;
+        public EditorStream? GetStream(HitObject hitObject) => hitObject is OsuHitObject h ? streams.FirstOrDefault(s => s.HitObjects.Contains(h)) : null;
 
         /// <summary>
         /// Adds a new stream to the beatmap, replacing existing objects at the times of its circles.
@@ -170,7 +170,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         public void Delete(EditorStream stream)
         {
             editorBeatmap.BeginChange();
-            editorBeatmap.RemoveRange(stream.Circles.ToArray());
+            editorBeatmap.RemoveRange(stream.HitObjects.ToArray());
             remove(stream);
             editorBeatmap.EndChange();
         }
@@ -231,13 +231,27 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         private bool resolve(EditorStream stream, HashSet<HitObject> claimed)
         {
             var layout = generate(stream);
-            var circles = matchLayout(layout, claimed) ?? matchAlongPath(stream, layout[0].Time, claimed);
+            List<HitCircle>? circles = null;
+
+            if (stream.ExpectsEndSlider && layout.Count >= 2)
+            {
+                stream.EndSlider = findEndSlider(layout[^1].Time, Vector2.Clamp(layout[^1].Position, Vector2.Zero, new Vector2(512)), position_leniency, claimed);
+
+                if (stream.EndSlider != null)
+                    circles = matchLayout(layout.GetRange(0, layout.Count - 1), claimed);
+            }
+
+            if (circles == null)
+            {
+                stream.EndSlider = null;
+                circles = matchLayout(layout, claimed) ?? matchAlongPath(stream, layout[0].Time, claimed);
+            }
 
             if (circles == null)
                 return false;
 
-            claimed.UnionWith(circles);
             stream.Circles.AddRange(circles);
+            claimed.UnionWith(stream.HitObjects);
             takeSnapshot(stream);
             return true;
         }
@@ -251,7 +265,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 // the decoder clamps the positions of hit objects (see ConvertHitObjectParser), so circles outside of it don't match otherwise.
                 Vector2 position = Vector2.Clamp(generatedPosition, Vector2.Zero, new Vector2(512));
 
-                var match = findCircle(time, c => Vector2.Distance(c.Position, position) <= position_leniency, claimed);
+                var match = findObject<HitCircle>(time, c => Vector2.Distance(c.Position, position) <= position_leniency, claimed);
 
                 if (match == null)
                     return null;
@@ -273,7 +287,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             while (circles.Count < EditorStream.MAX_CIRCLES)
             {
-                var match = findCircle(time, c => stream.DistanceToPath(c.Position) <= position_leniency, claimed);
+                var match = findObject<HitCircle>(time, c => stream.DistanceToPath(c.Position) <= position_leniency, claimed);
 
                 if (match == null)
                     break;
@@ -285,18 +299,22 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             return circles.Count > 0 ? circles : null;
         }
 
-        private HitCircle? findCircle(double time, Func<HitCircle, bool> matches, HashSet<HitObject> claimed)
+        private T? findObject<T>(double time, Func<T, bool> matches, HashSet<HitObject> claimed)
+            where T : HitObject
         {
             var hitObjects = editorBeatmap.HitObjects;
 
             for (int i = lowerBound(hitObjects, time - time_leniency); i < hitObjects.Count && hitObjects[i].StartTime <= time + time_leniency; i++)
             {
-                if (hitObjects[i] is HitCircle circle && !claimed.Contains(circle) && matches(circle))
-                    return circle;
+                if (hitObjects[i] is T h && !claimed.Contains(h) && matches(h))
+                    return h;
             }
 
             return null;
         }
+
+        private Slider? findEndSlider(double time, Vector2 position, float leniency, HashSet<HitObject> claimed)
+            => findObject<Slider>(time, s => Vector2.Distance(s.Position, position) <= leniency && streams.All(o => o.EndSlider != s), claimed);
 
         private static int lowerBound(IReadOnlyList<HitObject> hitObjects, double time)
         {
@@ -350,6 +368,19 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             applying = true;
 
+            if (stream.EndSlider is Slider slider)
+            {
+                // shortcut: a stream shortened to a single position loses its slider, which then overlaps the circle laid out there.
+                if (layout.Count < 2)
+                    stream.EndSlider = null;
+                else
+                {
+                    (slider.StartTime, slider.Position) = layout[^1];
+                    layout.RemoveAt(layout.Count - 1);
+                    editorBeatmap.Update(slider);
+                }
+            }
+
             // existing circles are updated in place, as re-adding all of them on every change makes them flicker.
             if (circles.Count > layout.Count)
             {
@@ -397,7 +428,24 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
         private List<(double Time, Vector2 Position)> generate(EditorStream stream) => stream.Generate(editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier);
 
-        private static void takeSnapshot(EditorStream stream) => stream.Snapshot = stream.Circles.Select(c => (c.StartTime, c.Position)).ToArray();
+        private static void takeSnapshot(EditorStream stream)
+        {
+            stream.Snapshot = stream.Circles.Select(c => (c.StartTime, c.Position)).ToArray();
+
+            if (stream.EndSlider != null)
+                stream.EndSliderSnapshot = (stream.EndSlider.StartTime, stream.EndSlider.Position);
+        }
+
+        /// <summary>
+        /// Turns the <see cref="EditorStream.EndSlider"/> back into a regular slider, hiding the position it took at the end of the stream.
+        /// </summary>
+        private void detachEndSlider(EditorStream stream)
+        {
+            stream.EndSlider = null;
+            stream.TrimEnd++;
+            dirty = true;
+            StreamsChanged?.Invoke();
+        }
 
         #endregion
 
@@ -432,6 +480,11 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
                 foreach (var stream in streams.ToArray())
                 {
+                    if (stream.EndSlider != null && !hitObjects.Contains(stream.EndSlider))
+                        detachEndSlider(stream);
+                    else if (stream.EndSlider == null && tryAttachEndSlider(stream, hitObjects))
+                        continue;
+
                     if (stream.Circles.Any(c => !hitObjects.Contains(c)) && trySplit(stream, hitObjects))
                     {
                         dirty = true;
@@ -486,7 +539,14 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             }
 
             if (unchanged)
-                return ValidationResult.Unchanged;
+            {
+                if (stream.EndSlider == null || endSliderUnchanged(stream))
+                    return ValidationResult.Unchanged;
+
+                // the slider was moved on its own.
+                detachEndSlider(stream);
+                return ValidationResult.Changed;
+            }
 
             // the circles may only be shifted in time all together.
             double timeOffset = circles[0].StartTime - snapshot[0].Time;
@@ -497,8 +557,20 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     return ValidationResult.Invalid;
             }
 
+            if (stream.EndSlider != null && Math.Abs(stream.EndSlider.StartTime - stream.EndSliderSnapshot.Time - timeOffset) > 1)
+                detachEndSlider(stream);
+
             if (!tryFindSimilarity(stream, out var transform, out float scale))
-                return ValidationResult.Invalid;
+            {
+                if (stream.EndSlider == null)
+                    return ValidationResult.Invalid;
+
+                // the circles were transformed without their slider.
+                detachEndSlider(stream);
+
+                if (!tryFindSimilarity(stream, out transform, out scale))
+                    return ValidationResult.Invalid;
+            }
 
             stream.Path.StartTime += timeOffset;
             stream.Transform(transform, scale);
@@ -533,6 +605,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             pendingLayouts.Remove(stream);
             individuallySelected.Remove(stream);
 
+            // a slider moved at the same time is left behind as a regular slider.
+            var endSlider = stream.EndSlider != null && endSliderUnchanged(stream) ? stream.EndSlider : null;
+
             for (int start = 0; start < circles.Count; start++)
             {
                 if (!hitObjects.Contains(circles[start]))
@@ -543,10 +618,16 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     end++;
 
                 var run = circles.GetRange(start, end - start + 1);
+                var runSlider = end == circles.Count - 1 ? endSlider : null;
 
-                if (end > start && createPart(stream, start, end, run) is EditorStream part)
+                var expected = run.Select(c => (c.StartTime, c.Position)).ToList();
+                if (runSlider != null)
+                    expected.Add((runSlider.StartTime, runSlider.Position));
+
+                if (expected.Count > 1 && createPart(stream, start, start + expected.Count - 1, expected) is EditorStream part)
                 {
                     part.Circles.AddRange(run);
+                    part.EndSlider = runSlider;
                     takeSnapshot(part);
                     streams.Insert(index++, part);
                 }
@@ -561,7 +642,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// Creates a stream whose path covers only <paramref name="run"/>.
         /// If cutting the path would move its circles (e.g. a different number of circles fits after refitting), the part keeps the whole path and hides the other circles instead.
         /// </summary>
-        private EditorStream? createPart(EditorStream stream, int first, int last, List<HitCircle> run)
+        private EditorStream? createPart(EditorStream stream, int first, int last, List<(double Time, Vector2 Position)> expected)
         {
             var part = stream.CreatePart(first, last, editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier);
 
@@ -569,7 +650,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             {
                 var layout = generate(part);
 
-                if (layout.Count == run.Count && layout.Zip(run).All(p => Math.Abs(p.First.Time - p.Second.StartTime) <= 1 && Vector2.Distance(p.First.Position, p.Second.Position) <= 1))
+                if (layout.Count == expected.Count && layout.Zip(expected).All(p => Math.Abs(p.First.Time - p.Second.Time) <= 1 && Vector2.Distance(p.First.Position, p.Second.Position) <= 1))
                     return part;
             }
 
@@ -579,22 +660,69 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 return null;
 
             part.TrimStart = stream.TrimStart + first;
-            part.TrimEnd = stream.TrimEnd + stream.Circles.Count - 1 - last;
+            part.TrimEnd = stream.TrimEnd + stream.HitObjects.Count() - 1 - last;
             return part;
         }
+
+        /// <summary>
+        /// Attaches a slider which replaced the last circle of <paramref name="stream"/> (e.g. placed at its time) to the stream, so that it moves along with the end of the stream.
+        /// A slider replacing any other circle cuts the stream instead (see <see cref="trySplit"/>).
+        /// </summary>
+        private bool tryAttachEndSlider(EditorStream stream, HashSet<HitObject> hitObjects)
+        {
+            var circles = stream.Circles;
+            var snapshot = stream.Snapshot;
+
+            if (circles.Count < 2 || circles.Count != snapshot.Length || hitObjects.Contains(circles[^1]))
+                return false;
+
+            for (int i = 0; i < circles.Count - 1; i++)
+            {
+                if (!hitObjects.Contains(circles[i]) || Math.Abs(circles[i].StartTime - snapshot[i].Time) > 0.01 || Vector2.Distance(circles[i].Position, snapshot[i].Position) > 0.01f)
+                    return false;
+            }
+
+            var (time, position) = snapshot[^1];
+            var slider = findEndSlider(time, position, OsuHitObject.OBJECT_RADIUS, new HashSet<HitObject>());
+
+            if (slider == null)
+                return false;
+
+            circles.RemoveAt(circles.Count - 1);
+            stream.EndSlider = slider;
+
+            // align the slider with the position it took over.
+            slider.StartTime = time;
+            slider.Position = position;
+            editorBeatmap.Update(slider);
+
+            takeSnapshot(stream);
+            dirty = true;
+            StreamsChanged?.Invoke();
+            return true;
+        }
+
+        private static bool endSliderUnchanged(EditorStream stream)
+            => Math.Abs(stream.EndSlider!.StartTime - stream.EndSliderSnapshot.Time) <= 0.01 && Vector2.Distance(stream.EndSlider.Position, stream.EndSliderSnapshot.Position) <= 0.01f;
 
         /// <summary>
         /// Finds a transformation consisting of a translation, rotation, uniform scale and optionally a reflection which maps the snapshot of the circles to their current positions.
         /// </summary>
         private static bool tryFindSimilarity(EditorStream stream, out Func<Vector2, Vector2> transform, out float scale)
         {
-            var circles = stream.Circles;
-            var snapshot = stream.Snapshot;
+            var from = stream.Snapshot.Select(s => s.Position).ToList();
+            var to = stream.Circles.Select(c => c.Position).ToList();
 
-            Vector2 from0 = snapshot[0].Position;
-            Vector2 to0 = circles[0].Position;
-            Vector2 fromSpan = snapshot[^1].Position - from0;
-            Vector2 toSpan = circles[^1].Position - to0;
+            if (stream.EndSlider != null)
+            {
+                from.Add(stream.EndSliderSnapshot.Position);
+                to.Add(stream.EndSlider.Position);
+            }
+
+            Vector2 from0 = from[0];
+            Vector2 to0 = to[0];
+            Vector2 fromSpan = from[^1] - from0;
+            Vector2 toSpan = to[^1] - to0;
 
             if (fromSpan.LengthSquared < 0.01f)
             {
@@ -606,12 +734,12 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             foreach (bool reflect in new[] { false, true })
             {
-                Vector2 from = reflect ? conjugate(fromSpan) : fromSpan;
+                Vector2 span = reflect ? conjugate(fromSpan) : fromSpan;
 
-                // the complex factor which rotates and scales "from" onto "toSpan".
+                // the complex factor which rotates and scales "span" onto "toSpan".
                 Vector2 factor = new Vector2(
-                    (toSpan.X * from.X + toSpan.Y * from.Y) / from.LengthSquared,
-                    (toSpan.Y * from.X - toSpan.X * from.Y) / from.LengthSquared);
+                    (toSpan.X * span.X + toSpan.Y * span.Y) / span.LengthSquared,
+                    (toSpan.Y * span.X - toSpan.X * span.Y) / span.LengthSquared);
 
                 if (Vector2.Distance(factor, Vector2.UnitX) < 1e-4f)
                     factor = Vector2.UnitX;
@@ -640,9 +768,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             bool matches(Func<Vector2, Vector2> t)
             {
-                for (int i = 0; i < circles.Count; i++)
+                for (int i = 0; i < from.Count; i++)
                 {
-                    if (Vector2.Distance(t(snapshot[i].Position), circles[i].Position) > 1)
+                    if (Vector2.Distance(t(from[i]), to[i]) > 1)
                         return false;
                 }
 
@@ -722,7 +850,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             var selected = editorBeatmap.SelectedHitObjects;
 
             // a stream without any selected circle is selected as a whole again the next time.
-            individuallySelected.RemoveWhere(s => !s.Circles.Any(selected.Contains));
+            individuallySelected.RemoveWhere(s => !s.HitObjects.Any(selected.Contains));
 
             var streamsToSelect = pendingSelected.Select(GetStream).OfType<EditorStream>().Where(s => !individuallySelected.Contains(s)).ToHashSet();
 
@@ -731,9 +859,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             var hitObjects = new HashSet<HitObject>(editorBeatmap.HitObjects);
             var toDeselect = pendingDeselected.Where(hitObjects.Contains).Select(GetStream).OfType<EditorStream>().Distinct()
                                               .Where(s => !streamsToSelect.Contains(s) && !individuallySelected.Contains(s))
-                                              .SelectMany(s => s.Circles).Where(c => selected.Contains(c)).ToArray();
+                                              .SelectMany(s => s.HitObjects).Where(h => selected.Contains(h)).ToArray();
 
-            var toSelect = streamsToSelect.SelectMany(s => s.Circles).Where(c => !selected.Contains(c)).ToArray();
+            var toSelect = streamsToSelect.SelectMany(s => s.HitObjects).Where(h => !selected.Contains(h)).ToArray();
 
             pendingSelected.Clear();
             pendingDeselected.Clear();
@@ -763,7 +891,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             var stream = GetStream(selected[0]);
 
-            SelectedStream.Value = stream != null && stream.Circles.Count == selected.Count && stream.Circles.All(selected.Contains) ? stream : null;
+            SelectedStream.Value = stream != null && stream.HitObjects.Count() == selected.Count && stream.HitObjects.All(selected.Contains) ? stream : null;
         }
 
         #endregion
