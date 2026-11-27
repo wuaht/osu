@@ -618,14 +618,25 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     end++;
 
                 var run = circles.GetRange(start, end - start + 1);
-                var runSlider = end == circles.Count - 1 ? endSlider : null;
+                bool isLast = end == circles.Count - 1;
+
+                // a slider which replaced the circle after the run (e.g. placed at its time) becomes the end of the run's part.
+                var sliderTarget = isLast ? stream.EndSliderSnapshot : snapshot[end + 1];
+                var runSlider = isLast ? endSlider : findEndSlider(sliderTarget.Time, sliderTarget.Position, OsuHitObject.OBJECT_RADIUS, new HashSet<HitObject>());
 
                 var expected = run.Select(c => (c.StartTime, c.Position)).ToList();
                 if (runSlider != null)
-                    expected.Add((runSlider.StartTime, runSlider.Position));
+                    expected.Add(sliderTarget);
 
                 if (expected.Count > 1 && createPart(stream, start, start + expected.Count - 1, expected) is EditorStream part)
                 {
+                    if (runSlider != null && !isLast)
+                    {
+                        // align the slider with the position it took over.
+                        (runSlider.StartTime, runSlider.Position) = sliderTarget;
+                        editorBeatmap.Update(runSlider);
+                    }
+
                     part.Circles.AddRange(run);
                     part.EndSlider = runSlider;
                     takeSnapshot(part);
@@ -666,7 +677,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
         /// <summary>
         /// Attaches a slider which replaced the last circle of <paramref name="stream"/> (e.g. placed at its time) to the stream, so that it moves along with the end of the stream.
-        /// A slider replacing any other circle cuts the stream instead (see <see cref="trySplit"/>).
+        /// A slider replacing any other circle cuts the stream and becomes the end of the part before it (see <see cref="trySplit"/>).
         /// </summary>
         private bool tryAttachEndSlider(EditorStream stream, HashSet<HitObject> hitObjects)
         {
