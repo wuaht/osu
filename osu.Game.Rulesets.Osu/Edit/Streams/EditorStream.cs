@@ -290,6 +290,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             double length = Path.Path.Distance;
             double baseSpacing = 100 * sliderMultiplier / Math.Max(1, BeatDivisor);
             var stops = getDensityStops(length);
+            double[] anchors = Path.Path.GetSegmentEnds().Select(e => e * length).ToArray();
 
             distances = new List<double> { 0 };
 
@@ -297,7 +298,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             // the small offset keeps a circle which lands on an anchor from using the previous segment's density due to floating point inaccuracies.
             while (distances.Count < MAX_CIRCLES)
             {
-                double? next = nextDistance(distances[^1], baseSpacing * densityAt(stops, distances[^1] + 0.01), length);
+                double? next = nextDistance(distances[^1], baseSpacing * densityAt(stops, distances[^1] + 0.01), length, anchors);
 
                 if (next == null)
                     break;
@@ -328,7 +329,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// as distance snapping measures straight distances rather than distances along the path.
         /// </summary>
         /// <returns>The distance, or <c>null</c> if the rest of the path is too short.</returns>
-        private double? nextDistance(double from, double spacing, double length)
+        private double? nextDistance(double from, double spacing, double length, double[] anchors)
         {
             if (spacing <= 0 || length <= 0)
                 return null;
@@ -343,6 +344,14 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
                 if (Vector2.Distance(positionAt(high), origin) >= spacing)
                 {
+                    // a circle which lies on an anchor (e.g. after snapping the anchor onto it) stays there.
+                    // without this, floating point inaccuracies could put the anchor slightly too close, and behind a sharp corner the distance only grows again much further along the path.
+                    foreach (double anchor in anchors)
+                    {
+                        if (anchor > from + 0.01 && anchor < high && Vector2.Distance(positionAt(anchor), origin) >= spacing - 0.05)
+                            return anchor;
+                    }
+
                     for (int i = 0; i < 30; i++)
                     {
                         double mid = (low + high) / 2;
