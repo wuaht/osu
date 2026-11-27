@@ -170,6 +170,9 @@ if (-not $SkipUpload)
     }
 }
 
+# The commit which is released. Read once, so that commits made while the build runs don't end up in the release.
+$commit = git rev-parse HEAD
+
 # --- Version ---
 
 $existingTags = @()
@@ -379,7 +382,7 @@ if ($SkipUpload)
 # Only done once the build succeeded, so that slop never contains anything which failed to build.
 if ($promote)
 {
-    Invoke-Checked "Fast-forward $stableBranch to $nightlyBranch" { git push . "HEAD:refs/heads/$stableBranch" }
+    Invoke-Checked "Fast-forward $stableBranch to $nightlyBranch" { git push . "${commit}:refs/heads/$stableBranch" }
     Invoke-Checked "Push $stableBranch" { git push origin "refs/heads/${stableBranch}:refs/heads/$stableBranch" }
 }
 
@@ -398,7 +401,7 @@ foreach ($channel in @($Platforms | Where-Object { $_ -ne 'osx' }))
         '--outputDir', $releasesDir,
         '--tag', $Version,
         '--releaseName', "slop! $Version",
-        '--targetCommitish', (git rev-parse HEAD),
+        '--targetCommitish', $commit,
         '--publish'
     )
     if ($releaseCreated) { $uploadArgs += '--merge' }
@@ -411,7 +414,7 @@ foreach ($channel in @($Platforms | Where-Object { $_ -ne 'osx' }))
 if (-not $releaseCreated)
 {
     Invoke-Checked 'Create release' {
-        $createArgs = @('release', 'create', $Version, '--repo', $repoName, '--title', "slop! $Version", '--target', (git rev-parse HEAD), '--notes', '')
+        $createArgs = @('release', 'create', $Version, '--repo', $repoName, '--title', "slop! $Version", '--target', $commit, '--notes', '')
         if ($Nightly) { $createArgs += '--prerelease' }
         gh @createArgs
     }
@@ -429,7 +432,7 @@ $notesFile = Join-Path $outputDir 'notes.md'
 if ($previousTag)
 {
     git fetch origin "refs/tags/${previousTag}:refs/tags/$previousTag" --quiet
-    $commits = git log --no-merges --pretty=format:'- %s' "$previousTag..HEAD"
+    $commits = git log --no-merges --pretty=format:'- %s' "$previousTag..$commit"
     Set-Content -Path $notesFile -Encoding utf8 -Value (@("Changes since $previousTag", '') + $commits)
 }
 else
