@@ -173,6 +173,13 @@ namespace osu.Game.Screens.Edit.Compose.Components
             if (ClickedBlueprint == null || SelectionHandler.SelectedBlueprints.FirstOrDefault(b => b.IsHovered) != ClickedBlueprint)
                 return false;
 
+            // a quick second click on a selected object (e.g. picking a single circle out of a stream) is a selection, not a double-click.
+            if (selectedBlueprintAlreadySelectedOnMouseDown && SelectionHandler.SelectedBlueprintClicked(ClickedBlueprint))
+            {
+                clickSelectionHandled = true;
+                return false;
+            }
+
             doubleClickHandled = true;
             return true;
         }
