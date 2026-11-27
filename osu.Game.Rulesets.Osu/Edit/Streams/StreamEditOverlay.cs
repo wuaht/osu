@@ -106,6 +106,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 {
                     LengthSnapping = false,
                     RemoveControlPointsRequested = removeControlPoints,
+                    // the stream's own circles are selected while editing it, so they aren't snapped to like other objects.
+                    AdditionalSnapPositions = () => currentStream.Circles.Select(c => c.Position),
                 },
                 densityLabels = new Container<DensityLabel> { RelativeSizeAxes = Axes.Both },
             });

@@ -69,6 +69,14 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components
         /// </summary>
         public bool LengthSnapping { get; init; } = true;
 
+        /// <summary>
+        /// Positions in the parent's space which dragged control points can snap to in addition to other objects.
+        /// Evaluated when a drag starts, so that positions which move along with the path stay put during the drag.
+        /// </summary>
+        public Func<IEnumerable<Vector2>> AdditionalSnapPositions { get; init; }
+
+        private Vector2[] additionalSnapPositions = Array.Empty<Vector2>();
+
         public PathControlPointVisualiser(T hitObject, bool allowSelection)
         {
             this.hitObject = hitObject;
@@ -448,6 +456,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components
             dragPathTypes = hitObject.Path.ControlPoints.Select(point => point.Type).ToArray();
             draggedControlPointIndex = hitObject.Path.ControlPoints.IndexOf(controlPoint);
             selectedControlPoints = new HashSet<PathControlPoint>(Pieces.Where(piece => piece.IsSelected.Value).Select(piece => piece.ControlPoint));
+            additionalSnapPositions = AdditionalSnapPositions?.Invoke().ToArray() ?? Array.Empty<Vector2>();
 
             Debug.Assert(draggedControlPointIndex >= 0);
 
@@ -477,6 +486,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components
                 if (!axisSnap)
                 {
                     result = positionSnapProvider?.TrySnapToNearbyObjects(newHeadPosition, oldStartTime, stackSnap.Value);
+                    if (stackSnap.Value)
+                        result ??= trySnapToAdditionalPositions(newHeadPosition);
                     result ??= positionSnapProvider?.TrySnapToDistanceGrid(newHeadPosition, limitedDistanceSnap.Value ? oldStartTime : null);
                     if (positionSnapProvider?.TrySnapToPositionGrid(result?.ScreenSpacePosition ?? newHeadPosition, result?.Time ?? oldStartTime) is SnapResult gridSnapResult)
                         result = gridSnapResult;
@@ -513,7 +524,12 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components
                 if (!axisSnap)
                 {
                     if (shouldSnapToNearbyObjects)
+                    {
                         result = positionSnapProvider?.TrySnapToNearbyObjects(newControlPointPosition, oldStartTime, anchorSnap.Value);
+                        if (anchorSnap.Value)
+                            result ??= trySnapToAdditionalPositions(newControlPointPosition);
+                    }
+
                     if (positionSnapProvider?.TrySnapToPositionGrid(result?.ScreenSpacePosition ?? newControlPointPosition, result?.Time ?? oldStartTime) is SnapResult gridSnapResult)
                         result = gridSnapResult;
                 }
@@ -551,6 +567,19 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components
                 hitObject.Path.ControlPoints[i].Type = dragPathTypes[i];
 
             EnsureValidPathTypes();
+        }
+
+        [CanBeNull]
+        private SnapResult trySnapToAdditionalPositions(Vector2 screenSpacePosition)
+        {
+            if (additionalSnapPositions.Length == 0)
+                return null;
+
+            Vector2 position = Parent!.ToLocalSpace(screenSpacePosition);
+            Vector2 closest = additionalSnapPositions.MinBy(p => Vector2.Distance(p, position));
+
+            // same radius as snapping to other objects.
+            return Vector2.Distance(closest, position) < OsuHitObject.OBJECT_RADIUS * 0.1f ? new SnapResult(Parent.ToScreenSpace(closest), null) : null;
         }
 
         private void snapLength(bool ignoreBeatSnap)
