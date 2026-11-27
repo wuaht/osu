@@ -96,6 +96,7 @@ namespace osu.Game.Screens.Play.HUD
             watchingUsers.BindCollectionChanged(onWatchingUsersChanged, true);
 
             actualSpectators.BindCollectionChanged(onSpectatorsChanged, true);
+            rollMiku();
             userPlayingState.BindValueChanged(_ => updateVisibility());
 
             HeaderFont.BindValueChanged(_ => updateAppearance());
@@ -136,6 +137,27 @@ namespace osu.Game.Screens.Play.HUD
             }
 
             removePlayersFromMultiplayerRoom();
+        }
+
+        // Easter egg: each play has a 1/100 chance that Miku spectates for the next 10 minutes (across plays).
+        private static DateTimeOffset mikuSpectatingUntil;
+
+        private static readonly SpectatorUser miku = new SpectatorUser { OnlineID = -39, Username = "Miku" };
+
+        private void rollMiku()
+        {
+            var now = DateTimeOffset.Now;
+
+            if (now >= mikuSpectatingUntil)
+            {
+                if (Random.Shared.Next(100) != 0)
+                    return;
+
+                mikuSpectatingUntil = now.AddMinutes(10);
+            }
+
+            actualSpectators.Add(miku);
+            Scheduler.AddDelayed(() => actualSpectators.Remove(miku), (mikuSpectatingUntil - now).TotalMilliseconds);
         }
 
         private void removePlayersFromMultiplayerRoom()
