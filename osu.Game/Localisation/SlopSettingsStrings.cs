@@ -1899,6 +1899,17 @@ namespace osu.Game.Localisation
         public static LocalisableString DiscordModeDescription => new TranslatableString(getKey(@"discord_mode_description"), @"The official SDK only provides direct messages with friends. The full client also shows your servers, but logs in with your user account, which is against the Discord Terms of Service and can get your account banned.");
 
         /// <summary>
+        /// "Use this client's own rich presence"
+        /// </summary>
+        public static LocalisableString DiscordOwnRichPresence => new TranslatableString(getKey(@"discord_own_rich_presence"), @"Use this client's own rich presence");
+
+        /// <summary>
+        /// "Shows your activity in Discord under this client's name and logo. When off, it shows as osu! like official lazer."
+        /// </summary>
+        public static LocalisableString DiscordOwnRichPresenceDescription => new TranslatableString(getKey(@"discord_own_rich_presence_description"),
+            @"Shows your activity in Discord under this client's name and logo. When off, it shows as osu! like official lazer.");
+
+        /// <summary>
         /// "Discord background"
         /// </summary>
         public static LocalisableString DiscordGlassStyle => new TranslatableString(getKey(@"discord_glass_style"), @"Discord background");

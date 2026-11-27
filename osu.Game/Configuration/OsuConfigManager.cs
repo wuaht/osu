@@ -490,6 +490,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopAutoPlusTagColours, AutoPlusTagColourSource.MapColours);
             SetDefault(OsuSetting.SlopAllowOverlaysDuringGameplay, true);
             SetDefault(OsuSetting.SlopDiscordMode, DiscordClientMode.Official);
+            SetDefault(OsuSetting.SlopDiscordOwnRichPresence, true);
             SetDefault(OsuSetting.SlopDiscordRefreshToken, string.Empty);
             SetDefault(OsuSetting.SlopDiscordUserToken, string.Empty);
             SetDefault(OsuSetting.SlopDiscordGlassStyle, GlassStyle.Standard);
@@ -1862,6 +1863,11 @@ namespace osu.Game.Configuration
         /// How often each emoji was used in the Discord overlay, for the quick reactions.
         /// </summary>
         SlopDiscordEmojiUsage,
+
+        /// <summary>
+        /// Whether Discord rich presence uses this client's own Discord application instead of osu!(lazer)'s.
+        /// </summary>
+        SlopDiscordOwnRichPresence,
 
         /// <summary>
         /// The session on the website (cookies and CSRF token), for beatmap discussion actions.

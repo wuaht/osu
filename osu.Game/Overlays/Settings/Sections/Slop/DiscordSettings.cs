@@ -18,7 +18,7 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
     {
         protected override LocalisableString Header => SlopSettingsStrings.DiscordHeader;
 
-        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "discord", "chat", "dm", "server", "frosted", "blur", "opacity" });
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "discord", "chat", "dm", "server", "frosted", "blur", "opacity", "rich presence", "rpc" });
 
         [Resolved]
         private DiscordManager? discordManager { get; set; }
@@ -48,6 +48,12 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                 {
                     Note = { BindTarget = modeNote },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = SlopSettingsStrings.DiscordOwnRichPresence,
+                    HintText = SlopSettingsStrings.DiscordOwnRichPresenceDescription,
+                    Current = config.GetBindable<bool>(OsuSetting.SlopDiscordOwnRichPresence),
+                }),
                 new SettingsItemV2(new FormEnumDropdown<GlassStyle>
                 {
                     Caption = SlopSettingsStrings.DiscordGlassStyle,

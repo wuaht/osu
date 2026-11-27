@@ -30,7 +30,8 @@ namespace osu.Desktop
 {
     internal partial class DiscordRichPresence : Component
     {
-        private const string client_id = "1563600725500764220";
+        private const string own_client_id = "1563600725500764220";
+        private const string lazer_client_id = "1216669957799018608";
 
         private DiscordRpcClient client = null!;
 
@@ -59,6 +60,7 @@ namespace osu.Desktop
         private readonly IBindable<OfflineProfile?> activeOfflineProfile = new Bindable<OfflineProfile?>();
 
         private IBindable<DiscordRichPresenceMode> privacyMode = null!;
+        private IBindable<bool> ownRichPresence = null!;
         private IBindable<UserStatus> userStatus = null!;
         private IBindable<UserActivity?> userActivity = null!;
 
@@ -81,8 +83,14 @@ namespace osu.Desktop
             privacyMode = config.GetBindable<DiscordRichPresenceMode>(OsuSetting.DiscordRichPresence);
             userStatus = config.GetBindable<UserStatus>(OsuSetting.UserOnlineStatus);
             userActivity = session.GetBindable<UserActivity?>(Static.UserOnlineActivity);
+            ownRichPresence = config.GetBindable<bool>(OsuSetting.SlopDiscordOwnRichPresence);
 
-            client = new DiscordRpcClient(client_id)
+            createClient();
+        }
+
+        private void createClient()
+        {
+            client = new DiscordRpcClient(ownRichPresence.Value ? own_client_id : lazer_client_id)
             {
                 // SkipIdenticalPresence allows us to fire SetPresence at any point and leave it to the underlying implementation
                 // to check whether a difference has actually occurred before sending a command to Discord (with a minor caveat that's handled in onReady).
@@ -120,6 +128,13 @@ namespace osu.Desktop
             userStatus.BindValueChanged(_ => schedulePresenceUpdate());
             userActivity.BindValueChanged(_ => schedulePresenceUpdate());
             privacyMode.BindValueChanged(_ => schedulePresenceUpdate());
+
+            // the application ID is fixed per RPC connection, so switching it needs a new client.
+            ownRichPresence.BindValueChanged(_ =>
+            {
+                client.Dispose();
+                createClient();
+            });
 
             // the presence is also shown while not logged in, using the active offline profile as the identity.
             apiState.BindTo(api.State);
