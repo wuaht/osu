@@ -16,6 +16,7 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Osu.Edit.Blueprints.HitCircles.Components;
 using osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders.Components;
+using osu.Game.Rulesets.Osu.Edit.Streams;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Screens.Edit;
 using osuTK;
@@ -56,6 +57,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
 
         [Resolved]
         private OsuSliderVelocityToolboxGroup? sliderVelocityToolbox { get; set; }
+
+        [Resolved]
+        private EditorStreamManager? streamManager { get; set; }
 
         private Bindable<bool> limitedDistanceSnap { get; set; } = null!;
 
@@ -144,6 +148,10 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
                 result = gridSnapResult;
             result ??= new SnapResult(screenSpacePosition, fallbackTime);
 
+            // starting on a stream circle takes over its time, so the slider replaces it instead of stacking onto it.
+            if (state == SliderPlacementState.Initial && streamCircleAt(ToLocalSpace(screenSpacePosition)) is HitCircle streamCircle)
+                result = new SnapResult(ToScreenSpace(streamCircle.Position), streamCircle.StartTime);
+
             base.UpdateTimeAndPosition(result.ScreenSpacePosition, result.Time ?? fallbackTime);
 
             switch (state)
@@ -166,6 +174,11 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
 
             return result;
         }
+
+        private HitCircle? streamCircleAt(Vector2 position) =>
+            streamManager?.Streams.SelectMany(s => s.Circles)
+                         .Where(c => Vector2.Distance(c.StackedPosition, position) < c.Radius)
+                         .MinBy(c => Vector2.Distance(c.StackedPosition, position));
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
