@@ -257,7 +257,7 @@ namespace osu.Game.Screens.Edit.Compose.Components.Timeline
             }
         }
 
-        protected override SelectionHandler<HitObject> CreateSelectionHandler() => new TimelineSelectionHandler();
+        protected override SelectionHandler<HitObject> CreateSelectionHandler() => new TimelineSelectionHandler(Composer);
 
         protected override SelectionBlueprint<HitObject> CreateBlueprintFor(HitObject item)
         {

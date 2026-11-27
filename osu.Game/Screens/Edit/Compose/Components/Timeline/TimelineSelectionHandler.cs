@@ -21,6 +21,18 @@ namespace osu.Game.Screens.Edit.Compose.Components.Timeline
         // for now we always allow movement. snapping is provided by the Timeline's "distance" snap implementation
         public override bool HandleMovement(MoveSelectionEvent<HitObject> moveEvent) => true;
 
+        [CanBeNull]
+        private readonly HitObjectComposer composer;
+
+        public TimelineSelectionHandler([CanBeNull] HitObjectComposer composer)
+        {
+            this.composer = composer;
+        }
+
+        // clicks on selected objects behave like in the playfield (e.g. selecting a single circle out of a stream).
+        protected internal override bool SelectedBlueprintClicked(SelectionBlueprint<HitObject> blueprint)
+            => composer?.BlueprintContainer.SelectionHandler.SelectedBlueprintClicked(blueprint) == true;
+
         public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
             switch (e.Action)
