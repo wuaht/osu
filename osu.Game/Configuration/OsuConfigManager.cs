@@ -409,7 +409,6 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopCursorTrailStyle, CursorTrailStyle.Default);
             SetDefault(OsuSetting.SlopSmootherCursorTrail, false);
             SetDefault(OsuSetting.SlopMotionBlur, false);
-            SetDefault(OsuSetting.SlopMotionBlurVirtualFrameRate, 0, 0, 4000);
             SetDefault(OsuSetting.SlopManiaJudgementCounter, ManiaJudgementCounterPosition.Disabled);
             SetDefault(OsuSetting.SlopNoManiaJudgementAnimations, false);
             SetDefault(OsuSetting.SlopNoTaikoJudgementAnimations, false);
@@ -1427,7 +1426,6 @@ namespace osu.Game.Configuration
         /// </summary>
         SlopSmootherCursorTrail,
         SlopMotionBlur,
-        SlopMotionBlurVirtualFrameRate,
 
         /// <summary>
         /// Where the osu!mania judgement counter is displayed.

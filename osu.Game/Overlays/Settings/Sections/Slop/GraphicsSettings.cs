@@ -105,13 +105,6 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                     HintText = SlopSettingsStrings.MotionBlurDescription,
                     Current = config.GetBindable<bool>(OsuSetting.SlopMotionBlur),
                 }),
-                new SettingsItemV2(new FormSliderBar<int>
-                {
-                    Caption = SlopSettingsStrings.MotionBlurVirtualFrameRate,
-                    HintText = SlopSettingsStrings.MotionBlurVirtualFrameRateDescription,
-                    Current = config.GetBindable<int>(OsuSetting.SlopMotionBlurVirtualFrameRate),
-                    KeyboardStep = 10,
-                }),
             };
 
             // the settings of frosted glass only apply to it, the others to any glass style.
