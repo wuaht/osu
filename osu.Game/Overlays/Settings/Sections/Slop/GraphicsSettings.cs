@@ -18,7 +18,7 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
     {
         protected override LocalisableString Header => SlopSettingsStrings.GraphicsHeader;
 
-        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "frosted", "frostiness", "blur", "glass", "liquid", "slider", "cursor", "system", "skin", "trail", "argon", "border", "combo", "colour", "color", "motion", "frame blending", "resample" });
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "frosted", "frostiness", "blur", "glass", "liquid", "slider", "cursor", "system", "skin", "trail", "argon", "border", "combo", "colour", "color" });
 
         private Bindable<GlassStyle> sliderGlassStyle = null!;
 
@@ -98,12 +98,6 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                     Caption = SlopSettingsStrings.SmootherCursorTrail,
                     HintText = SlopSettingsStrings.SmootherCursorTrailDescription,
                     Current = config.GetBindable<bool>(OsuSetting.SlopSmootherCursorTrail),
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = SlopSettingsStrings.MotionBlur,
-                    HintText = SlopSettingsStrings.MotionBlurDescription,
-                    Current = config.GetBindable<bool>(OsuSetting.SlopMotionBlur),
                 }),
             };
 

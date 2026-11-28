@@ -1167,19 +1167,14 @@ namespace osu.Game
                                         backbufferBleedContainer = new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            // outside of the backbuffer provider, such that backdrop effects inside it still see the screen contents.
-                                            Child = new MotionBlurContainer
+                                            // Allows drawables such as frosted slider bodies to blur the screen contents behind them.
+                                            Child = new OnDemandBackbufferProvider
                                             {
                                                 RelativeSizeAxes = Axes.Both,
-                                                // Allows drawables such as frosted slider bodies to blur the screen contents behind them.
-                                                Child = new OnDemandBackbufferProvider
+                                                Child = screenStackBleedOffsetContainer = new Container
                                                 {
                                                     RelativeSizeAxes = Axes.Both,
-                                                    Child = screenStackBleedOffsetContainer = new Container
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Child = ScreenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both },
-                                                    },
+                                                    Child = ScreenStack = new OsuScreenStack { RelativeSizeAxes = Axes.Both },
                                                 },
                                             },
                                         },

@@ -408,7 +408,6 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopFastBackgroundDim, false);
             SetDefault(OsuSetting.SlopCursorTrailStyle, CursorTrailStyle.Default);
             SetDefault(OsuSetting.SlopSmootherCursorTrail, false);
-            SetDefault(OsuSetting.SlopMotionBlur, false);
             SetDefault(OsuSetting.SlopManiaJudgementCounter, ManiaJudgementCounterPosition.Disabled);
             SetDefault(OsuSetting.SlopNoManiaJudgementAnimations, false);
             SetDefault(OsuSetting.SlopNoTaikoJudgementAnimations, false);
@@ -1425,7 +1424,6 @@ namespace osu.Game.Configuration
         /// Whether the cursor trail should create new trail points after half the usual movement.
         /// </summary>
         SlopSmootherCursorTrail,
-        SlopMotionBlur,
 
         /// <summary>
         /// Where the osu!mania judgement counter is displayed.
