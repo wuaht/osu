@@ -26,6 +26,7 @@ namespace osu.Game.Online.API.Requests.Responses
                 beatmap.BeatmapSet = BeatmapSet;
                 return beatmap;
             }
+            set => beatmap = value;
         }
 
         [JsonProperty("beatmapset")]

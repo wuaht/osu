@@ -4,13 +4,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Logging;
 using osu.Game.Extensions;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.OfflineProfiles;
 using osu.Game.Rulesets;
 using osu.Game.Users;
 
@@ -37,7 +40,12 @@ namespace osu.Game.Online
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
+        [Resolved]
+        private OfflineProfileManager? offlineProfiles { get; set; }
+
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
+
+        private readonly IBindable<bool> includeLocalScores = new Bindable<bool>();
 
         private readonly Dictionary<string, UserStatistics> statisticsCache = new Dictionary<string, UserStatistics>();
 
@@ -59,6 +67,12 @@ namespace osu.Game.Online
                 // schedule a frame to allow the API to be in its correct state sending requests.
                 Schedule(initialiseStatistics);
             }, true);
+
+            if (offlineProfiles != null)
+            {
+                includeLocalScores.BindTo(offlineProfiles.IncludeLocalScoresOfOnlineAccounts);
+                includeLocalScores.BindValueChanged(_ => Schedule(initialiseStatistics));
+            }
         }
 
         private void initialiseStatistics()
@@ -78,7 +92,25 @@ namespace osu.Game.Online
                 throw new InvalidOperationException($@"Retrieving statistics is not supported for ruleset {ruleset.ShortName}");
 
             var request = new GetUserRequest(api.LocalUser.Value.Id, ruleset);
-            request.Success += u => UpdateStatistics(u.Statistics, ruleset, callback);
+            request.Success += u =>
+            {
+                if (offlineProfiles == null || !includeLocalScores.Value)
+                {
+                    UpdateStatistics(u.Statistics, ruleset, callback);
+                    return;
+                }
+
+                // the local scores of the user which weren't submitted to osu! are added to the statistics from osu!.
+                offlineProfiles.CalculateOnlineAccountStatisticsAsync(u, ruleset, false).ContinueWith(task => Schedule(() =>
+                {
+                    if (!task.IsCompletedSuccessfully)
+                        Logger.Error(task.Exception, $@"Failed to add the local scores to the statistics of {u.Username}");
+
+                    // the statistics may belong to a previous user if the user changed meanwhile.
+                    if (api.LocalUser.Value.Id == u.Id)
+                        UpdateStatistics(u.Statistics, ruleset, callback);
+                }), CancellationToken.None);
+            };
             api.Queue(request);
         }
 

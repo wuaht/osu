@@ -125,6 +125,27 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString UnrankedProfiles => new TranslatableString(getKey(@"unranked_profiles"), @"Profiles without pp aren't ranked.");
 
+        /// <summary>
+        /// "Count local scores of osu! accounts"
+        /// </summary>
+        public static LocalisableString IncludeLocalScores => new TranslatableString(getKey(@"include_local_scores"), @"Count local scores of osu! accounts");
+
+        /// <summary>
+        /// "Scores of your osu! account which weren't submitted (like offline plays) count for its statistics, top plays and history. They are always kept, so turning this off shows the statistics of osu! again."
+        /// </summary>
+        public static LocalisableString IncludeLocalScoresDescription => new TranslatableString(getKey(@"include_local_scores_description"),
+            @"Scores of your osu! account which weren't submitted (like offline plays) count for its statistics, top plays and history. They are always kept, so turning this off shows the statistics of osu! again.");
+
+        /// <summary>
+        /// "Local"
+        /// </summary>
+        public static LocalisableString LocalScore => new TranslatableString(getKey(@"local_score"), @"Local");
+
+        /// <summary>
+        /// "This score wasn't submitted to osu!."
+        /// </summary>
+        public static LocalisableString LocalScoreTooltip => new TranslatableString(getKey(@"local_score_tooltip"), @"This score wasn't submitted to osu!.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

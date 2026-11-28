@@ -371,6 +371,7 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.SlopActiveOfflineProfile, string.Empty);
             SetDefault(OsuSetting.SlopOfflineProfilesIncludeUnranked, false);
+            SetDefault(OsuSetting.SlopOnlineAccountIncludeLocalScores, false);
 
             SetDefault(OsuSetting.SlopFileSelectorRecentDirectories, string.Empty);
 
@@ -1199,6 +1200,11 @@ namespace osu.Game.Configuration
         /// Whether scores on unranked beatmaps count for the performance, ranked score and grades of offline profiles.
         /// </summary>
         SlopOfflineProfilesIncludeUnranked,
+
+        /// <summary>
+        /// Whether the local scores of an osu! account which weren't submitted count for its statistics, top plays and history.
+        /// </summary>
+        SlopOnlineAccountIncludeLocalScores,
 
         /// <summary>
         /// The directories which files were recently selected in, most recent first, separated by <see cref="Graphics.UserInterfaceV2.FileSelection.RecentDirectories.SEPARATOR"/>.

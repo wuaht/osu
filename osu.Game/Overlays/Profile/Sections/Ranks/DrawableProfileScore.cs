@@ -8,12 +8,14 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Resources.Localisation.Web;
@@ -44,6 +46,11 @@ namespace osu.Game.Overlays.Profile.Sections.Ranks
         /// Whether the performance is shown regardless of the status of the beatmap (local scores on unranked beatmaps whose performance counts).
         /// </summary>
         public bool ShowPerformanceOnAnyBeatmap { get; init; }
+
+        /// <summary>
+        /// Whether the score is a local score which wasn't submitted to osu!, which is marked with a badge.
+        /// </summary>
+        public bool IsLocal { get; init; }
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
@@ -115,7 +122,8 @@ namespace osu.Game.Overlays.Profile.Sections.Ranks
                                                     new DrawableDate(Score.EndedAt, 12)
                                                     {
                                                         Colour = colourProvider.Foreground1
-                                                    }
+                                                    },
+                                                    IsLocal ? new LocalScoreBadge() : Empty(),
                                                 }
                                             }
                                         }
@@ -338,6 +346,36 @@ namespace osu.Game.Overlays.Profile.Sections.Ranks
                         Origin = Anchor.BottomLeft,
                         Text = new RomanisableString(metadata.ArtistUnicode, metadata.Artist),
                         Font = OsuFont.GetFont(size: 12, italics: true)
+                    },
+                };
+            }
+        }
+
+        private partial class LocalScoreBadge : CircularContainer, IHasTooltip
+        {
+            public LocalisableString TooltipText => OfflineProfileStrings.LocalScoreTooltip;
+
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours, OverlayColourProvider colourProvider)
+            {
+                Anchor = Anchor.CentreLeft;
+                Origin = Anchor.CentreLeft;
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = colourProvider.Background5,
+                    },
+                    new OsuSpriteText
+                    {
+                        Text = OfflineProfileStrings.LocalScore.ToUpper(),
+                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
+                        Colour = colours.Orange1,
+                        Margin = new MarginPadding { Horizontal = 8, Vertical = 1 },
                     },
                 };
             }

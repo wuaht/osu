@@ -30,7 +30,7 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
     {
         protected override LocalisableString Header => OfflineProfileStrings.Header;
 
-        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "profile", "offline", "account", "user", "avatar", "banner", "unranked", "pp" });
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "profile", "offline", "account", "user", "avatar", "banner", "unranked", "pp", "local", "scores" });
 
         [Resolved]
         private OfflineProfileManager manager { get; set; } = null!;
@@ -74,6 +74,12 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                     Caption = OfflineProfileStrings.IncludeUnrankedBeatmaps,
                     HintText = OfflineProfileStrings.IncludeUnrankedBeatmapsDescription,
                     Current = config.GetBindable<bool>(OsuSetting.SlopOfflineProfilesIncludeUnranked),
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = OfflineProfileStrings.IncludeLocalScores,
+                    HintText = OfflineProfileStrings.IncludeLocalScoresDescription,
+                    Current = config.GetBindable<bool>(OsuSetting.SlopOnlineAccountIncludeLocalScores),
                 }),
                 activeProfileSettings = new FillFlowContainer
                 {

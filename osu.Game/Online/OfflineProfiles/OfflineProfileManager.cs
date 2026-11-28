@@ -20,6 +20,8 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
 using osu.Game.Users;
@@ -103,6 +105,7 @@ namespace osu.Game.Online.OfflineProfiles
             loadData();
 
             includeUnrankedBeatmaps = config.GetBindable<bool>(OsuSetting.SlopOfflineProfilesIncludeUnranked);
+            includeLocalScoresOfOnlineAccounts = config.GetBindable<bool>(OsuSetting.SlopOnlineAccountIncludeLocalScores);
 
             activeProfileSetting = config.GetBindable<string>(OsuSetting.SlopActiveOfflineProfile);
             activeProfileSetting.BindValueChanged(id =>
@@ -341,7 +344,7 @@ namespace osu.Game.Online.OfflineProfiles
                 foreach (var (profile, playCount) in profileData)
                 {
                     var statistics = await OfflineProfileStatistics.CalculateAsync(scoresByProfile[profile], ruleset, playCount, difficultyCache, performanceCache,
-                        includeUnranked, cancellationToken).ConfigureAwait(false);
+                        includeUnranked, cancellationToken: cancellationToken).ConfigureAwait(false);
 
                     entries.Add(new OfflineProfileRanking.Entry(profile, statistics));
                 }
@@ -360,7 +363,49 @@ namespace osu.Game.Online.OfflineProfiles
             int playCount = onlinePlayCounts.GetValueOrDefault(userId)?.GetValueOrDefault(ruleset.ShortName) ?? 0;
             var scores = realm.Run(r => getScores(r, userId, ruleset));
 
-            return Task.Run(() => OfflineProfileStatistics.CalculateAsync(scores, ruleset, playCount, difficultyCache, performanceCache, includeUnranked, cancellationToken), cancellationToken);
+            return Task.Run(() => OfflineProfileStatistics.CalculateAsync(scores, ruleset, playCount, difficultyCache, performanceCache, includeUnranked, cancellationToken: cancellationToken), cancellationToken);
+        }
+
+        /// <summary>
+        /// Whether the local scores of osu! accounts which weren't submitted count for their statistics (see <see cref="CalculateOnlineAccountStatisticsAsync"/>).
+        /// </summary>
+        public IBindable<bool> IncludeLocalScoresOfOnlineAccounts => includeLocalScoresOfOnlineAccounts;
+
+        private Bindable<bool> includeLocalScoresOfOnlineAccounts = null!;
+
+        /// <summary>
+        /// Adds the local scores of an osu! account which weren't submitted to its statistics from osu!. Must be called from the update thread.
+        /// </summary>
+        /// <param name="user">The account, with its statistics in <paramref name="ruleset"/> from osu!, which are modified.</param>
+        /// <param name="ruleset">The ruleset of the statistics.</param>
+        /// <param name="includeScoreLists">Whether the recent plays and most played beatmaps of osu! are retrieved as well. The best scores are always retrieved for the performance.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        public Task<OnlineAccountStatistics> CalculateOnlineAccountStatisticsAsync(APIUser user, RulesetInfo ruleset, bool includeScoreLists, CancellationToken cancellationToken = default)
+        {
+            bool includeUnranked = includeUnrankedBeatmaps.Value;
+
+            var localScores = realm.Run(r => r.GetAllLocalScoresForUser(user.Id)
+                                              .AsEnumerable()
+                                              .Where(s => s.User.OnlineID == user.Id)
+                                              .Select(s => s.Detach())
+                                              .ToList());
+
+            return Task.Run(async () =>
+            {
+                var best = new GetUserScoresRequest(user.Id, ScoreType.Best, new PaginationParameters(100), ruleset);
+                var recent = includeScoreLists ? new GetUserScoresRequest(user.Id, ScoreType.Recent, new PaginationParameters(100), ruleset) : null;
+                var mostPlayed = includeScoreLists ? new GetUserMostPlayedBeatmapsRequest(user.Id, new PaginationParameters(100)) : null;
+
+                await Task.WhenAll(new APIRequest?[] { best, recent, mostPlayed }.OfType<APIRequest>().Select(api.PerformAsync)).ConfigureAwait(false);
+
+                // without the best scores of osu!, the performance can't be combined.
+                if (best.Response == null)
+                    throw new InvalidOperationException($"Failed to retrieve the best scores of {user.Username}");
+
+                return await OnlineAccountStatistics.CalculateAsync(user.Statistics, user.MonthlyPlayCounts, best.Response,
+                    recent?.Response ?? new List<SoloScoreInfo>(), mostPlayed?.Response ?? new List<APIUserMostPlayedBeatmap>(), localScores, ruleset, difficultyCache,
+                    performanceCache, includeUnranked, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken);
         }
 
         private static List<ScoreInfo> getScores(Realms.Realm realm, int userId, RulesetInfo ruleset) =>

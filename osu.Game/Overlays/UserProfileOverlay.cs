@@ -165,7 +165,10 @@ namespace osu.Game.Overlays
                 {
                     if (localStatisticsRuleset == null)
                     {
-                        userLoadComplete(u, ruleset);
+                        if (offlineProfiles?.IncludeLocalScoresOfOnlineAccounts.Value == true && u.OnlineID == API.LocalUser.Value.OnlineID)
+                            loadOnlineAccountStatistics(u, ruleset);
+                        else
+                            userLoadComplete(u, ruleset);
                         return;
                     }
 
@@ -192,9 +195,44 @@ namespace osu.Game.Overlays
             }
         }
 
-        private void userLoadComplete(APIUser loadedUser, IRulesetInfo? userRuleset, OfflineProfileStatistics? localStatistics = null)
+        /// <summary>
+        /// Shows the profile of the local user with their local scores which weren't submitted to osu!.
+        /// </summary>
+        private void loadOnlineAccountStatistics(APIUser user, IRulesetInfo? userRuleset)
+        {
+            var cancellation = offlineStatisticsCancellation = new CancellationTokenSource();
+            var ruleset = rulesets.GetRuleset(userRuleset?.ShortName ?? user.PlayMode).AsNonNull();
+
+            offlineProfiles!.CalculateOnlineAccountStatisticsAsync(user, ruleset, true, cancellation.Token).ContinueWith(task => Schedule(() =>
+            {
+                if (cancellation.IsCancellationRequested)
+                    return;
+
+                if (!task.IsCompletedSuccessfully)
+                {
+                    Logger.Error(task.Exception, $"Failed to add the local scores to the profile of {user.Username}");
+                    userLoadComplete(user, userRuleset);
+                    return;
+                }
+
+                userLoadComplete(user, userRuleset, accountStatistics: task.GetResultSafely());
+            }), CancellationToken.None);
+        }
+
+        private void userLoadComplete(APIUser loadedUser, IRulesetInfo? userRuleset, OfflineProfileStatistics? localStatistics = null, OnlineAccountStatistics? accountStatistics = null)
         {
             Debug.Assert(sections != null && sectionsContainer != null && tabs != null);
+
+            if (accountStatistics != null)
+            {
+                loadedUser.MonthlyPlayCounts = accountStatistics.MonthlyPlayCounts ?? loadedUser.MonthlyPlayCounts;
+                sections = sections.Select(s => s switch
+                {
+                    RanksSection => new OnlineAccountRanksSection(accountStatistics),
+                    HistoricalSection => new OnlineAccountHistoricalSection(accountStatistics),
+                    _ => s
+                }).ToArray();
+            }
 
             if (localStatistics != null)
             {

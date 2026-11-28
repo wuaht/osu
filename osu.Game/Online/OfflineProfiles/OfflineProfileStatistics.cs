@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Game.Beatmaps;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -66,12 +67,13 @@ namespace osu.Game.Online.OfflineProfiles
         /// <param name="difficultyCache">The difficulty cache, for calculating performance.</param>
         /// <param name="performanceCache">Calculated performance by score ID, which is used and updated.</param>
         /// <param name="includeUnrankedBeatmaps">Whether scores on beatmaps without a leaderboard (or which don't award performance) count like scores on ranked beatmaps.</param>
+        /// <param name="calculatePerformance">Whether performance is calculated. Without it, there are no top plays and no performance or accuracy.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         public static async Task<OfflineProfileStatistics> CalculateAsync(IReadOnlyList<ScoreInfo> scores, RulesetInfo ruleset, int playCount, BeatmapDifficultyCache difficultyCache,
                                                                           ConcurrentDictionary<Guid, double> performanceCache, bool includeUnrankedBeatmaps = false,
-                                                                          CancellationToken cancellationToken = default)
+                                                                          bool calculatePerformance = true, CancellationToken cancellationToken = default)
         {
-            var performanceCalculator = ruleset.CreateInstance().CreatePerformanceCalculator();
+            var performanceCalculator = calculatePerformance ? ruleset.CreateInstance().CreatePerformanceCalculator() : null;
 
             // the performance of each score which awards performance.
             var performance = new Dictionary<ScoreInfo, double>();
@@ -238,6 +240,35 @@ namespace osu.Game.Online.OfflineProfiles
                 return 5000.0 / 3 * (4 * Math.Pow(level, 3) - 3 * Math.Pow(level, 2) - level) + 1.25 * Math.Pow(1.8, level - 60);
 
             return 26931190827 + 99999999999.0 * (level - 100);
+        }
+
+        /// <summary>
+        /// Converts a local beatmap to the format of beatmaps on osu! profiles.
+        /// </summary>
+        public static APIBeatmap CreateAPIBeatmap(BeatmapInfo beatmap)
+        {
+            var metadata = beatmap.Metadata;
+
+            return new APIBeatmap
+            {
+                OnlineID = beatmap.OnlineID,
+                DifficultyName = beatmap.DifficultyName,
+                StarRating = beatmap.StarRating,
+                Status = beatmap.Status,
+                RulesetID = beatmap.Ruleset.OnlineID,
+                Length = beatmap.Length,
+                BPM = beatmap.BPM,
+                BeatmapSet = new APIBeatmapSet
+                {
+                    OnlineID = beatmap.BeatmapSet?.OnlineID ?? -1,
+                    Status = beatmap.Status,
+                    Title = metadata.Title,
+                    TitleUnicode = metadata.TitleUnicode,
+                    Artist = metadata.Artist,
+                    ArtistUnicode = metadata.ArtistUnicode,
+                    Author = new APIUser { Username = metadata.Author.Username, Id = metadata.Author.OnlineID },
+                },
+            };
         }
 
         private static bool countsForRankedScore(BeatmapOnlineStatus status) => status is BeatmapOnlineStatus.Ranked or BeatmapOnlineStatus.Approved or BeatmapOnlineStatus.Loved;
