@@ -20,6 +20,7 @@ using osu.Desktop.MacOS;
 using osu.Desktop.Windows;
 using osu.Framework.Allocation;
 using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.IPC;
 using osu.Game.Online.API;
@@ -183,8 +184,20 @@ namespace osu.Desktop
                 Scheduler.AddDelayed(() => moveToOtherDesktop(hwnd, attemptsLeft - 1), 50);
         }
 
+        /// <summary>
+        /// Whether this debug build runs against the installed client's data folder (see <see cref="Program"/>).
+        /// It then uses the installed client's settings and account on the production server, instead of the separate development ones.
+        /// </summary>
+        private static bool usesInstalledData => Environment.GetEnvironmentVariable(RealmAccess.USE_INSTALLED_DATA_ENVIRONMENT_VARIABLE) == @"1";
+
+        public override bool UseDevelopmentServer => base.UseDevelopmentServer && !usesInstalledData;
+
         public override void SetHost(GameHost host)
         {
+            // before the settings and database are loaded, so the backup holds their state from before this session.
+            if (UseDevelopmentServer != base.UseDevelopmentServer)
+                backUpInstalledData(host.Storage);
+
             base.SetHost(host);
 
             // Apple operating systems use a better icon provided via external assets.
@@ -209,6 +222,42 @@ namespace osu.Desktop
                 // the window is created hidden and shown after the first frame; it stays cloaked until it is moved, so it never appears on the user's desktop.
                 if (OperatingSystem.IsWindows() && VirtualDesktopMover.Begin() is var hwnd && hwnd != IntPtr.Zero)
                     moveToOtherDesktop(hwnd, 200);
+            }
+        }
+
+        private const string installed_data_backup_directory = @"dev-backups";
+        private const int installed_data_backups_kept = 10;
+
+        /// <summary>
+        /// Copies the installed client's settings and database into a timestamped backup, as a debug build may break them.
+        /// Only the newest <see cref="installed_data_backups_kept"/> backups are kept.
+        /// </summary>
+        private static void backUpInstalledData(Storage storage)
+        {
+            try
+            {
+                string backupPath = Path.Combine(installed_data_backup_directory, DateTime.Now.ToString(@"yyyy-MM-dd_HH-mm-ss"));
+
+                var files = storage.GetFiles(string.Empty, @"*.ini")
+                                   .Concat(storage.GetFiles(string.Empty, @"*.json"))
+                                   .Append(OsuGameBase.CLIENT_DATABASE_FILENAME)
+                                   .Where(storage.Exists);
+
+                foreach (string file in files)
+                {
+                    using (var source = storage.GetStream(file))
+                    using (var target = storage.CreateFileSafely(Path.Combine(backupPath, file)))
+                        source.CopyTo(target);
+                }
+
+                Logger.Log($@"Backed up the installed client's settings and database to {storage.GetFullPath(backupPath)}.");
+
+                foreach (string oldBackup in storage.GetDirectories(installed_data_backup_directory).OrderDescending().Skip(installed_data_backups_kept))
+                    storage.DeleteDirectory(oldBackup);
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, @"Failed to back up the installed client's settings and database.");
             }
         }
 
