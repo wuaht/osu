@@ -380,7 +380,7 @@ namespace osu.Game.Screens.Select
                         },
                     },
                 },
-                // stable draws its search background below the song select artwork.
+                // stable draws its search background and label below the song select artwork, but the typed query above it.
                 (legacyFilterDisplay = new LegacyFilterDisplay(FilterControl, detailsArea, legacyModeButtonLayer)
                 {
                     Alpha = 0,
@@ -390,6 +390,7 @@ namespace osu.Game.Screens.Select
                         SelectAndRun(Beatmap.Value.BeatmapInfo, OnStart);
                     },
                 }).SearchBackground.CreateProxy(),
+                legacyFilterDisplay.SearchLabel.CreateProxy(),
                 // the mode menu opens over the info card.
                 legacyFilterDisplay.InfoCard.CreateProxy(),
                 // stable draws its mode menu below the song select artwork.

@@ -114,6 +114,11 @@ namespace osu.Game.Screens.Select
         public readonly Drawable SearchBackground;
 
         /// <summary>
+        /// The "Search:" label, shown through a proxy below the skinnable layer like <see cref="SearchBackground"/>. The typed query stays above it.
+        /// </summary>
+        public readonly Drawable SearchLabel;
+
+        /// <summary>
         /// stable's play button. Its beating logo is shown through a proxy below the skinnable layer, so the skinned interface covers it.
         /// </summary>
         public readonly LegacyPlayButton PlayButton;
@@ -151,6 +156,13 @@ namespace osu.Game.Screens.Select
                 Position = new Vector2(-14, search_background_y) * scale,
                 Colour = Color4.Black.Opacity(102 / 255f),
                 Alpha = 102 / 255f,
+            };
+            SearchLabel = new OsuSpriteText
+            {
+                Text = "Search:",
+                Font = font(13, FontWeight.Bold),
+                Colour = new Color4(173, 255, 47, 255),
+                Shadow = true,
             };
             // keeps updating so it can follow the filter control's visibility.
             AlwaysPresent = true;
@@ -246,13 +258,7 @@ namespace osu.Game.Screens.Select
                     Spacing = new Vector2(4 * scale, 0),
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText
-                        {
-                            Text = "Search:",
-                            Font = font(13, FontWeight.Bold),
-                            Colour = new Color4(173, 255, 47, 255),
-                            Shadow = true,
-                        },
+                        SearchLabel,
                         queryText = new TruncatingSpriteText
                         {
                             MaxWidth = 174 * scale,
