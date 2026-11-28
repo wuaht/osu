@@ -21,7 +21,7 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
     {
         protected override LocalisableString Header => SlopSettingsStrings.LiquidGlassHeader;
 
-        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "liquid", "glass", "refraction", "chromatic", "aberration", "tint", "border", "blur" });
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "liquid", "glass", "refraction", "chromatic", "aberration", "tint", "border", "blur", "combo", "colour" });
 
         public BindableBool CanBeShown { get; } = new BindableBool();
 
@@ -53,6 +53,12 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                 createSlider(config, OsuSetting.SlopLiquidGlassDarkness, SlopSettingsStrings.LiquidGlassDarkness, SlopSettingsStrings.LiquidGlassDarknessDescription),
                 createSlider(config, OsuSetting.SlopLiquidGlassHitObjectBacklight, SlopSettingsStrings.LiquidGlassHitObjectBacklight,
                     SlopSettingsStrings.LiquidGlassHitObjectBacklightDescription),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = SlopSettingsStrings.LiquidGlassNormaliseComboColours,
+                    HintText = SlopSettingsStrings.LiquidGlassNormaliseComboColoursDescription,
+                    Current = config.GetBindable<bool>(OsuSetting.SlopLiquidGlassNormaliseComboColours),
+                }),
             };
 
             foreach (var setting in new[]

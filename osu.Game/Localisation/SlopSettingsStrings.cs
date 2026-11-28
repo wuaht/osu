@@ -2102,6 +2102,17 @@ namespace osu.Game.Localisation
         public static LocalisableString LiquidGlassHitObjectBacklightDescription => new TranslatableString(getKey(@"liquid_glass_hit_object_backlight_description"),
             @"How much liquid glass hit circles and sliders act as if a white light was behind them, which keeps them visible on dark backgrounds.");
 
+        /// <summary>
+        /// "Normalise combo colours"
+        /// </summary>
+        public static LocalisableString LiquidGlassNormaliseComboColours => new TranslatableString(getKey(@"liquid_glass_normalise_combo_colours"), @"Normalise combo colours");
+
+        /// <summary>
+        /// "Keeps dark combo colours deep on liquid glass hit circles and sliders, instead of brightening them until they look washed out."
+        /// </summary>
+        public static LocalisableString LiquidGlassNormaliseComboColoursDescription => new TranslatableString(getKey(@"liquid_glass_normalise_combo_colours_description"),
+            @"Keeps dark combo colours deep on liquid glass hit circles and sliders, instead of brightening them until they look washed out.");
+
         private static string getKey(string key) => $"{prefix}:{key}";
     }
 }

@@ -273,6 +273,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopLiquidGlassBlur, 0.15f, 0f, 1f, 0.01f);
             SetDefault(OsuSetting.SlopLiquidGlassDarkness, 0.1f, 0f, 1f, 0.01f);
             SetDefault(OsuSetting.SlopLiquidGlassHitObjectBacklight, 0f, 0f, 1f, 0.01f);
+            SetDefault(OsuSetting.SlopLiquidGlassNormaliseComboColours, true);
             SetDefault(OsuSetting.SlopMenuCursorStyle, MenuCursorStyle.Default);
             SetDefault(OsuSetting.SlopForceArgonCursorTrail, false);
             SetDefault(OsuSetting.SlopSliderBorderComboColour, false);
@@ -825,6 +826,11 @@ namespace osu.Game.Configuration
         /// How much liquid glass hit circles and sliders act as if a white light was behind them, from 0 to 1.
         /// </summary>
         SlopLiquidGlassHitObjectBacklight,
+
+        /// <summary>
+        /// Whether liquid glass hit circles and sliders keep dark combo colours deep instead of lifting them to the brightness of the content behind them.
+        /// </summary>
+        SlopLiquidGlassNormaliseComboColours,
 
         /// <summary>
         /// The cursor used in menus and the editor.
