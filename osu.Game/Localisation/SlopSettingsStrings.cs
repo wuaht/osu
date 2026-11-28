@@ -1042,6 +1042,16 @@ namespace osu.Game.Localisation
         public static LocalisableString SmootherCursorTrailDescription => new TranslatableString(getKey(@"smoother_cursor_trail_description"), @"Halves the required movement to make new trail points.");
 
         /// <summary>
+        /// "Motion blur"
+        /// </summary>
+        public static LocalisableString MotionBlur => new TranslatableString(getKey(@"motion_blur"), @"Motion blur");
+
+        /// <summary>
+        /// "Blends the frames of the last 1/60 second together, like resampled high frame rate recordings. Needs a high frame rate."
+        /// </summary>
+        public static LocalisableString MotionBlurDescription => new TranslatableString(getKey(@"motion_blur_description"), @"Blends the frames of the last 1/60 second together, like resampled high frame rate recordings. Needs a high frame rate.");
+
+        /// <summary>
         /// "Mania judgement counter"
         /// </summary>
         public static LocalisableString ManiaJudgementCounter => new TranslatableString(getKey(@"mania_judgement_counter"), @"Mania judgement counter");
