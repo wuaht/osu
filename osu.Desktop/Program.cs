@@ -76,7 +76,8 @@ namespace osu.Desktop
             // Back up the cwd before DesktopGameHost changes it
             string cwd = Environment.CurrentDirectory;
 
-            string gameName = base_game_name;
+            // Lets a debug build run against the installed client's data folder (and its storage redirect).
+            string gameName = DebugUtils.IsDebugBuild && Environment.GetEnvironmentVariable(@"SLOP_USE_INSTALLED_DATA") == @"1" ? @"osu" : base_game_name;
             bool tournamentClient = false;
 
             foreach (string arg in args)
