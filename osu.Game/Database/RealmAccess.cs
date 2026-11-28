@@ -221,7 +221,7 @@ namespace osu.Game.Database
                 Filename += realm_extension;
 
 #if DEBUG
-            if (!DebugUtils.IsNUnitRunning)
+            if (!DebugUtils.IsNUnitRunning && !canShareInstalledDatabase())
                 applyFilenameSchemaSuffix(ref Filename);
 #else
             if (!DebugUtils.IsNUnitRunning)
@@ -231,6 +231,41 @@ namespace osu.Game.Database
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
                 cleanupPendingDeletions(realm);
+        }
+
+        /// <summary>
+        /// Set to <c>1</c> to run a debug build against the installed client's data folder.
+        /// </summary>
+        public const string USE_INSTALLED_DATA_ENVIRONMENT_VARIABLE = @"SLOP_USE_INSTALLED_DATA";
+
+        /// <summary>
+        /// A debug build running against the installed client's data folder uses its database directly while both share the same schema version,
+        /// so changes made in either show up in both. Otherwise the database is left untouched and a versioned copy is used instead.
+        /// </summary>
+        private bool canShareInstalledDatabase()
+        {
+            if (Environment.GetEnvironmentVariable(USE_INSTALLED_DATA_ENVIRONMENT_VARIABLE) != @"1" || !storage.Exists(Filename))
+                return false;
+
+            var config = getConfiguration();
+            // Read-only, so a differing schema version throws instead of migrating the installed client's database.
+            config.IsReadOnly = true;
+            config.MigrationCallback = null;
+
+            try
+            {
+                using (Realm.GetInstance(config))
+                {
+                }
+
+                Logger.Log($@"Sharing the installed client's database {Filename}.", LoggingTarget.Database);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"Not sharing the installed client's database {Filename}, using a versioned copy instead: {e.Message}", LoggingTarget.Database);
+                return false;
+            }
         }
 
         /// <summary>

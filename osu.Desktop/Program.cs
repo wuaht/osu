@@ -77,7 +77,7 @@ namespace osu.Desktop
             string cwd = Environment.CurrentDirectory;
 
             // Lets a debug build run against the installed client's data folder (and its storage redirect).
-            string gameName = DebugUtils.IsDebugBuild && Environment.GetEnvironmentVariable(@"SLOP_USE_INSTALLED_DATA") == @"1" ? @"osu" : base_game_name;
+            string gameName = DebugUtils.IsDebugBuild && Environment.GetEnvironmentVariable(RealmAccess.USE_INSTALLED_DATA_ENVIRONMENT_VARIABLE) == @"1" ? @"osu" : base_game_name;
             bool tournamentClient = false;
 
             foreach (string arg in args)
