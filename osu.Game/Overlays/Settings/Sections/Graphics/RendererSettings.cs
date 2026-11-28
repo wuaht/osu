@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Configuration;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
@@ -22,11 +23,16 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
 
         private bool automaticRendererInUse;
 
+        // Held as fields so the bindings aren't garbage collected while the settings are open.
+        private Bindable<FrameSync> frameSync = null!;
+        private readonly BindableBool customFrameLimitCanBeShown = new BindableBool();
+
         [BackgroundDependencyLoader]
         private void load(FrameworkConfigManager config, OsuConfigManager osuConfig, IDialogOverlay? dialogOverlay, OsuGame? game, GameHost host)
         {
             var renderer = config.GetBindable<RendererType>(FrameworkSetting.Renderer);
             var customFrameLimit = config.GetBindable<int>(FrameworkSetting.CustomFrameLimit);
+            frameSync = config.GetBindable<FrameSync>(FrameworkSetting.FrameSync);
             automaticRendererInUse = renderer.Value == RendererType.Automatic;
 
             IEnumerable<RendererType> availableRenderers = host.GetPreferredRenderersForCurrentPlatform().Order();
@@ -53,7 +59,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 new SettingsItemV2(new FormEnumDropdown<FrameSync>
                 {
                     Caption = GraphicsSettingsStrings.FrameLimiter,
-                    Current = config.GetBindable<FrameSync>(FrameworkSetting.FrameSync),
+                    Current = frameSync,
                 })
                 {
                     Keywords = new[] { @"fps", @"framerate" },
@@ -66,6 +72,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 })
                 {
                     Keywords = new[] { @"fps", @"framerate", @"limit" },
+                    CanBeShown = { BindTarget = customFrameLimitCanBeShown },
                 },
                 new SettingsItemV2(new FormEnumDropdown<ExecutionMode>
                 {
@@ -82,9 +89,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 },
             };
 
-            // Adjusting the slider switches the frame limiter to the custom limit so the change takes effect immediately.
-            var frameSync = config.GetBindable<FrameSync>(FrameworkSetting.FrameSync);
-            customFrameLimit.BindValueChanged(_ => frameSync.Value = FrameSync.Custom);
+            frameSync.BindValueChanged(s => customFrameLimitCanBeShown.Value = s.NewValue == FrameSync.Custom, true);
 
             renderer.BindValueChanged(r =>
             {
