@@ -175,10 +175,14 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
             return result;
         }
 
+        // only visible circles, like regular object snapping. new streams don't replace circles of other streams.
         private HitCircle? streamCircleAt(Vector2 position) =>
-            streamManager?.Streams.SelectMany(s => s.Circles)
-                         .Where(c => Vector2.Distance(c.StackedPosition, position) < c.Radius)
-                         .MinBy(c => Vector2.Distance(c.StackedPosition, position));
+            this is StreamPlacementBlueprint || streamManager == null || composer == null
+                ? null
+                : composer.BlueprintContainer.SelectionBlueprints.AliveChildren
+                          .Select(b => b.Item).OfType<HitCircle>()
+                          .Where(c => streamManager.GetStream(c) != null && Vector2.Distance(c.StackedPosition, position) < c.Radius)
+                          .MinBy(c => Vector2.Distance(c.StackedPosition, position));
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
