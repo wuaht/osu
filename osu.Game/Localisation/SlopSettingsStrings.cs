@@ -1052,6 +1052,17 @@ namespace osu.Game.Localisation
         public static LocalisableString MotionBlurDescription => new TranslatableString(getKey(@"motion_blur_description"), @"Blends the frames of the last 1/60 second together, like resampled high frame rate recordings. Needs a high frame rate.");
 
         /// <summary>
+        /// "Motion blur virtual frame rate"
+        /// </summary>
+        public static LocalisableString MotionBlurVirtualFrameRate => new TranslatableString(getKey(@"motion_blur_virtual_frame_rate"), @"Motion blur virtual frame rate");
+
+        /// <summary>
+        /// "Interpolates frames between the real ones from the motion of the screen contents, as if the game ran at this frame rate. 0 disables it."
+        /// </summary>
+        public static LocalisableString MotionBlurVirtualFrameRateDescription => new TranslatableString(getKey(@"motion_blur_virtual_frame_rate_description"),
+            @"Interpolates frames between the real ones from the motion of the screen contents, as if the game ran at this frame rate. 0 disables it.");
+
+        /// <summary>
         /// "Mania judgement counter"
         /// </summary>
         public static LocalisableString ManiaJudgementCounter => new TranslatableString(getKey(@"mania_judgement_counter"), @"Mania judgement counter");
