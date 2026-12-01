@@ -209,6 +209,25 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 circle.ApplyDefaults(editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty);
                 preview.Add(circle);
             }
+
+            // like the committed stream, only the first circle can start a new combo; the others continue it.
+            for (int i = 0; i < preview.Count; i++)
+            {
+                var circle = (HitCircle)preview[i];
+
+                if (i == 0)
+                {
+                    circle.NewCombo = HitObject.NewCombo;
+                    circle.ComboIndex = HitObject.ComboIndex;
+                    circle.ComboIndexWithOffsets = HitObject.ComboIndexWithOffsets;
+                    circle.IndexInCurrentCombo = HitObject.IndexInCurrentCombo;
+                }
+                else
+                {
+                    circle.NewCombo = false;
+                    circle.UpdateComboInformation((HitCircle)preview[i - 1]);
+                }
+            }
         }
 
         private void clearTimelinePreview()
