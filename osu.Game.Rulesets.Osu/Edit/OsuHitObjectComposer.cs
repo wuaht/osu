@@ -522,7 +522,8 @@ namespace osu.Game.Rulesets.Osu.Edit
 
             foreach (var b in blueprints)
             {
-                if (b.IsSelected)
+                // objects can stay alive while invisible (e.g. kept alive by a past selection), which shouldn't be snapped to.
+                if (b.IsSelected || !b.IsSelectable)
                     continue;
 
                 var snapPositions = b.ScreenSpaceSnapPoints;
@@ -760,7 +761,7 @@ namespace osu.Game.Rulesets.Osu.Edit
             var placementObject = BlueprintContainer.CurrentHitObjectPlacement?.HitObject;
 
             return BlueprintContainer.SelectionBlueprints.AliveChildren
-                                     .Where(b => !b.IsSelected && b.Item is OsuHitObject && b.Item != placementObject && b.Item != EditorBeatmap.PlacementObject.Value)
+                                     .Where(b => !b.IsSelected && b.IsSelectable && b.Item is OsuHitObject && b.Item != placementObject && b.Item != EditorBeatmap.PlacementObject.Value)
                                      .Select(b => (OsuHitObject)b.Item)
                                      .ToList();
         }

@@ -180,7 +180,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
             this is StreamPlacementBlueprint || streamManager == null || composer == null
                 ? null
                 : composer.BlueprintContainer.SelectionBlueprints.AliveChildren
-                          .Select(b => b.Item).OfType<HitCircle>()
+                          .Where(b => b.IsSelectable).Select(b => b.Item).OfType<HitCircle>()
                           .Where(c => streamManager.GetStream(c) != null && Vector2.Distance(c.StackedPosition, position) < c.Radius)
                           .MinBy(c => Vector2.Distance(c.StackedPosition, position));
 
