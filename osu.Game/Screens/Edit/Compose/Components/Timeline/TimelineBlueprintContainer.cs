@@ -40,6 +40,9 @@ namespace osu.Game.Screens.Edit.Compose.Components.Timeline
         private Bindable<HitObject> placement;
         private SelectionBlueprint<HitObject> placementBlueprint;
 
+        private BindableList<HitObject> placementPreview;
+        private readonly Dictionary<HitObject, SelectionBlueprint<HitObject>> placementPreviewBlueprints = new Dictionary<HitObject, SelectionBlueprint<HitObject>>();
+
         private bool hitObjectDragged;
 
         /// <remarks>
@@ -77,6 +80,28 @@ namespace osu.Game.Screens.Edit.Compose.Components.Timeline
 
             placement = Beatmap.PlacementObject.GetBoundCopy();
             placement.ValueChanged += placementChanged;
+
+            placementPreview = Beatmap.PlacementPreviewObjects.GetBoundCopy();
+            placementPreview.BindCollectionChanged((_, _) => updatePlacementPreview(), true);
+        }
+
+        private void updatePlacementPreview()
+        {
+            foreach (var (hitObject, blueprint) in placementPreviewBlueprints.Where(p => !placementPreview.Contains(p.Key)).ToArray())
+            {
+                SelectionBlueprints.Remove(blueprint, true);
+                placementPreviewBlueprints.Remove(hitObject);
+            }
+
+            foreach (var hitObject in placementPreview.Where(h => !placementPreviewBlueprints.ContainsKey(h)))
+            {
+                var blueprint = CreateBlueprintFor(hitObject).AsNonNull();
+
+                // shown like the placement blueprint above.
+                blueprint.State = SelectionState.Selected;
+                SelectionBlueprints.Add(blueprint);
+                placementPreviewBlueprints[hitObject] = blueprint;
+            }
         }
 
         private void placementChanged(ValueChangedEvent<HitObject> obj)
@@ -407,7 +432,7 @@ namespace osu.Game.Screens.Edit.Compose.Components.Timeline
                 // using `HitObjectOrderedSelectionContainer`'s custom comparer.
                 // thus, always force a re-sort of objects before attempting to change child depth when a placement is active
                 // to avoid this scenario.
-                if (editorBeatmap.PlacementObject.Value != null)
+                if (editorBeatmap.PlacementObject.Value != null || editorBeatmap.PlacementPreviewObjects.Count > 0)
                     Content.Sort();
                 base.ChangeChildDepth(child, newDepth);
             }

@@ -77,6 +77,12 @@ namespace osu.Game.Screens.Edit
         /// </summary>
         public readonly Bindable<HitObject> PlacementObject = new Bindable<HitObject>();
 
+        /// <summary>
+        /// Objects shown in the timeline as a preview of the current placement, for placements which produce several objects (e.g. streams).
+        /// They are never added to the beatmap.
+        /// </summary>
+        public readonly BindableList<HitObject> PlacementPreviewObjects = new BindableList<HitObject>();
+
         private readonly BeatmapInfo beatmapInfo;
         public readonly IBeatmap PlayableBeatmap;
 

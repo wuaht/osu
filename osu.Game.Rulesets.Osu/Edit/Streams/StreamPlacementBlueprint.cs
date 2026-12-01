@@ -99,6 +99,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 pathLine.Alpha = 0;
                 circlePieces.Alpha = 0;
                 densityLabel.Alpha = 0;
+                clearTimelinePreview();
                 return;
             }
 
@@ -112,6 +113,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 pathLine.Alpha = 0;
                 densityLabel.Alpha = 0;
                 layout = new List<Vector2> { HitObject.Position };
+                clearTimelinePreview();
             }
             else
             {
@@ -121,7 +123,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 pathLine.UpdateFrom(HitObject);
 
                 var stream = createStream();
-                layout = stream.Generate(editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier).Select(c => c.Position).ToList();
+                var circles = stream.Generate(editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier);
+                layout = circles.Select(c => c.Position).ToList();
+                updateTimelinePreview(circles.Select(c => c.Time).ToList());
 
                 var points = stream.Path.Path.ControlPoints;
                 densityLabel.Position = HitObject.Position + points[^1].Position + new Vector2(0, circleScale * OsuHitObject.OBJECT_RADIUS * 0.6f + 8);
@@ -180,6 +184,49 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             OnSliderUpdated();
             return true;
+        }
+
+        /// <summary>
+        /// Shows the circles of the stream in the timeline, like the placement object of other tools.
+        /// The circles are reused while placing, so that the timeline doesn't recreate their blueprints on every update.
+        /// </summary>
+        private void updateTimelinePreview(List<double> times)
+        {
+            var preview = editorBeatmap.PlacementPreviewObjects;
+
+            while (preview.Count > times.Count)
+                preview.RemoveAt(preview.Count - 1);
+
+            for (int i = 0; i < times.Count; i++)
+            {
+                if (i < preview.Count)
+                {
+                    preview[i].StartTime = times[i];
+                    continue;
+                }
+
+                var circle = new HitCircle { StartTime = times[i] };
+                circle.ApplyDefaults(editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty);
+                preview.Add(circle);
+            }
+        }
+
+        private void clearTimelinePreview()
+        {
+            if (editorBeatmap.PlacementPreviewObjects.Count > 0)
+                editorBeatmap.PlacementPreviewObjects.Clear();
+        }
+
+        public override void EndPlacement(bool commit)
+        {
+            clearTimelinePreview();
+            base.EndPlacement(commit);
+        }
+
+        protected override void PopOut()
+        {
+            base.PopOut();
+            clearTimelinePreview();
         }
 
         protected override void CommitHitObject()
