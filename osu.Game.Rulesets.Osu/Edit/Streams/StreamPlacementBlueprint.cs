@@ -210,17 +210,21 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 preview.Add(circle);
             }
 
-            // like the committed stream, only the first circle can start a new combo; the others continue it.
+            // the first circle is always previewed as a new combo, so the stream stands out in the timeline; the others continue it.
             for (int i = 0; i < preview.Count; i++)
             {
                 var circle = (HitCircle)preview[i];
 
                 if (i == 0)
                 {
-                    circle.NewCombo = HitObject.NewCombo;
-                    circle.ComboIndex = HitObject.ComboIndex;
-                    circle.ComboIndexWithOffsets = HitObject.ComboIndexWithOffsets;
-                    circle.IndexInCurrentCombo = HitObject.IndexInCurrentCombo;
+                    // the placement object already starts a combo when it is a new combo or the first object, otherwise the next combo is started here.
+                    // this is done by hand instead of through UpdateComboInformation, which would mark the previous beatmap object as last in its combo.
+                    bool startsCombo = HitObject.NewCombo || HitObject.IndexInCurrentCombo == 0;
+
+                    circle.NewCombo = true;
+                    circle.ComboIndex = HitObject.ComboIndex + (startsCombo ? 0 : 1);
+                    circle.ComboIndexWithOffsets = HitObject.ComboIndexWithOffsets + (startsCombo ? 0 : 1);
+                    circle.IndexInCurrentCombo = 0;
                 }
                 else
                 {
