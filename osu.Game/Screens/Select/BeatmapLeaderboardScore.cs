@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
@@ -18,6 +19,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backgrounds;
@@ -27,6 +29,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Online.OfflineProfiles;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets.Mods;
@@ -82,6 +85,11 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private UserLookupCache? userLookupCache { get; set; }
+
+        private CoverBackground coverBackground = null!;
 
         private const float expanded_right_content_width = 200;
         private const float grade_width = 35;
@@ -253,7 +261,7 @@ namespace osu.Game.Screens.Select
                                     RelativeSizeAxes = Axes.Both,
                                     Colour = foregroundColour
                                 },
-                                new CoverBackground
+                                coverBackground = new CoverBackground
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Model = Score.User,
@@ -550,7 +558,7 @@ namespace osu.Game.Screens.Select
                         Alpha = 0.4f,
                         Colour = foregroundColour,
                     },
-                    new CoverBackground
+                    coverBackground = new CoverBackground
                     {
                         RelativeSizeAxes = Axes.Both,
                         Model = Score.User,
@@ -830,9 +838,30 @@ namespace osu.Game.Screens.Select
             }
         }
 
+        /// <summary>
+        /// Locally stored scores only persist the user's id, name and country, so the cover has to be looked up separately.
+        /// </summary>
+        private void loadMissingCover()
+        {
+            int userId = Score.User.OnlineID;
+
+            if (Score.User.CoverUrl != null || userId <= 1 || OfflineProfileUser.IsOfflineProfileID(userId) || userLookupCache == null)
+                return;
+
+            userLookupCache.GetUserAsync(userId).ContinueWith(task =>
+            {
+                var user = task.GetResultSafely();
+
+                if (user?.CoverUrl != null)
+                    Schedule(() => coverBackground.Model = user);
+            });
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            loadMissingCover();
 
             if (LegacyStyle && Score.User.Team?.FlagUrl is string flagUrl)
             {
