@@ -494,10 +494,12 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     if (next == null)
                         return "Density the previous section gradually changes to. Scroll to adjust (hold shift for finer steps), click to edit.";
 
-                    if (stream.GetAccelerates(ControlPoint))
-                        return $"Density of this section, gradually changing to {formatDensity(stream.GetDensity(next))}x at the next anchor{describeCurve(stream.GetCurve(ControlPoint))}. Scroll to adjust (hold shift for finer steps), click to edit wiggle and curve.";
+                    const string hotkeys = " While hovering this section of the path: A toggles gradual density, hold D and scroll to wiggle.";
 
-                    return "Density of this section, kept until the next anchor. Scroll to adjust (hold shift for finer steps), click to edit wiggle.";
+                    if (stream.GetAccelerates(ControlPoint))
+                        return $"Density of this section, gradually changing to {formatDensity(stream.GetDensity(next))}x at the next anchor{describeCurve(stream.GetCurve(ControlPoint))}. Scroll to adjust (hold shift for finer steps), click to edit wiggle and curve." + hotkeys;
+
+                    return "Density of this section, kept until the next anchor. Scroll to adjust (hold shift for finer steps), click to edit wiggle." + hotkeys;
                 }
             }
 

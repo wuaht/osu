@@ -244,6 +244,35 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             Assert.That(actual, Is.EqualTo(full.GetRange(3, full.Count - 3).Select(c => c.Position)).Using<Vector2>((a, b) => Vector2.Distance(a, b) < 0.05f));
         }
 
+        [TestCase(0)]
+        [TestCase(0.6)]
+        [TestCase(-0.8)]
+        public void TestCurvedPartsKeepTheirCircles(double curve)
+        {
+            var stream = createTwoSegmentStream();
+            var points = stream.Path.Path.ControlPoints;
+            stream.SetDensity(points[1], 0.4);
+            stream.SetAccelerates(points[0], true);
+            stream.SetCurve(points[0], curve);
+            stream.SetWiggle(points[0], 0.2);
+
+            var full = stream.Generate(new ControlPointInfo(), 1);
+
+            foreach (var (first, last) in new[] { (2, 6), (3, full.Count - 1), (1, full.Count - 2) })
+            {
+                var expected = full.GetRange(first, last - first + 1).Select(c => c.Position).ToArray();
+                var part = stream.CreatePart(first, last, new ControlPointInfo(), 1)!;
+
+                assertPositions(part, expected, $"{first}..{last}");
+                // after saving and loading, and when cutting the part again.
+                assertPositions(EditorStream.Parse(part.Serialise())!, expected, $"{first}..{last} parsed");
+                assertPositions(part.CreatePart(1, last - first, new ControlPointInfo(), 1)!, expected[1..], $"{first}..{last} cut again");
+            }
+
+            static void assertPositions(EditorStream part, Vector2[] expected, string message)
+                => Assert.That(part.Generate(new ControlPointInfo(), 1).Select(c => c.Position), Is.EqualTo(expected).Using<Vector2>((a, b) => Vector2.Distance(a, b) < 0.1f), message);
+        }
+
         private static EditorStream createTwoSegmentStream()
         {
             var stream = new EditorStream { BeatDivisor = 4 };

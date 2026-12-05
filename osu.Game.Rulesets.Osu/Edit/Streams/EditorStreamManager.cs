@@ -198,6 +198,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             var claimed = new HashSet<HitObject>();
             bool dropped = false;
+            bool untrimmed = false;
 
             foreach (string line in lines)
             {
@@ -209,11 +210,13 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     continue;
                 }
 
-                streams.Add(stream);
+                var part = untrim(stream);
+                untrimmed |= part != stream;
+                streams.Add(part);
             }
 
             // streams whose circles can't be found anymore are dropped for good.
-            if (dropped)
+            if (dropped || untrimmed)
                 write();
 
             // undo / redo recreates circles, so a stream may now only be partially selected.
@@ -255,6 +258,30 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             takeSnapshot(stream);
             return true;
         }
+
+        /// <summary>
+        /// Replaces a stream which hides some of its circles (e.g. a part cut out by an older version) with one whose path covers only its visible circles, if that keeps them in place.
+        /// Otherwise, its path and anchors would still span the whole original stream.
+        /// </summary>
+        private EditorStream untrim(EditorStream stream)
+        {
+            if (stream.TrimStart == 0 && stream.TrimEnd == 0)
+                return stream;
+
+            var layout = generate(stream);
+            var part = stream.CreatePart(0, layout.Count - 1, editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier);
+
+            if (part == null || !layoutMatches(generate(part), layout))
+                return stream;
+
+            part.Circles.AddRange(stream.Circles);
+            part.EndSlider = stream.EndSlider;
+            takeSnapshot(part);
+            return part;
+        }
+
+        private static bool layoutMatches(List<(double Time, Vector2 Position)> layout, List<(double Time, Vector2 Position)> expected)
+            => layout.Count == expected.Count && layout.Zip(expected).All(p => Math.Abs(p.First.Time - p.Second.Time) <= 1 && Vector2.Distance(p.First.Position, p.Second.Position) <= 1);
 
         private List<HitCircle>? matchLayout(List<(double Time, Vector2 Position)> layout, HashSet<HitObject> claimed)
         {
@@ -706,13 +733,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         {
             var part = stream.CreatePart(first, last, editorBeatmap.ControlPointInfo, editorBeatmap.Difficulty.SliderMultiplier);
 
-            if (part != null)
-            {
-                var layout = generate(part);
-
-                if (layout.Count == expected.Count && layout.Zip(expected).All(p => Math.Abs(p.First.Time - p.Second.Time) <= 1 && Vector2.Distance(p.First.Position, p.Second.Position) <= 1))
-                    return part;
-            }
+            if (part != null && layoutMatches(generate(part), expected))
+                return part;
 
             part = stream.Clone();
 

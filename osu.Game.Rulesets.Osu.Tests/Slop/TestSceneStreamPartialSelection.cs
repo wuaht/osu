@@ -43,13 +43,19 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
                 stream.Path.Position = new Vector2(50, stream_y);
 
                 var points = stream.Path.Path.ControlPoints;
-                points.Add(new PathControlPoint(Vector2.Zero, PathType.LINEAR));
-                points.Add(new PathControlPoint(new Vector2(150, 0), PathType.LINEAR));
+                points.Add(new PathControlPoint(Vector2.Zero, PathType.BEZIER));
+                points.Add(new PathControlPoint(new Vector2(75, -60)));
+                points.Add(new PathControlPoint(new Vector2(150, 0), PathType.BEZIER));
+                points.Add(new PathControlPoint(new Vector2(225, 60)));
                 points.Add(new PathControlPoint(new Vector2(300, 0)));
 
                 // two sections, so that the A/D hotkeys have to pick the hovered one.
                 stream.SetDensity(points[0], 1.5);
-                stream.SetDensity(points[1], 1);
+                stream.SetDensity(points[2], 1);
+
+                // a curved gradual section, which can't be cut into parts that stay in place without following only part of its curve.
+                stream.SetAccelerates(points[0], true);
+                stream.SetCurve(points[0], 0.6);
 
                 manager.Add(stream, new[] { new HitSampleInfo(HitSampleInfo.HIT_NORMAL) }, false);
                 circleCount = stream.Circles.Count;
@@ -72,6 +78,7 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
         {
             HitCircle[] moved = null!;
             HitCircle[] rest = null!;
+            Vector2[] restPositions = null!;
 
             dragBoxOverFirstCircles(4);
 
@@ -79,6 +86,7 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             {
                 moved = stream.Circles.Take(4).ToArray();
                 rest = stream.Circles.Skip(4).ToArray();
+                restPositions = rest.Select(c => c.Position).ToArray();
             });
 
             AddStep("drag second circle down", () =>
@@ -89,11 +97,14 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             AddStep("move", () => InputManager.MoveMouseTo(toScreen(moved[1].Position + new Vector2(0, 80))));
             AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
 
-            AddUntilStep("circles moved", () => moved.All(c => c.Position.Y > stream_y + 40));
-            AddAssert("rest stayed", () => rest.All(c => c.Position.Y == stream_y));
+            AddUntilStep("circles moved", () => moved.All(c => c.Position.Y > stream_y + 20));
+            AddAssert("rest stayed", () => rest.Select(c => c.Position), () => Is.EqualTo(restPositions));
             AddAssert("two streams", () => manager.Streams.Count, () => Is.EqualTo(2));
             AddAssert("moved part is a stream", () => manager.GetStream(moved[0])?.Circles, () => Is.EqualTo(moved));
             AddAssert("rest is a stream", () => manager.GetStream(rest[0])?.Circles, () => Is.EqualTo(rest));
+            AddAssert("parts only cover their circles", () => manager.Streams.All(s => s.TrimStart == 0 && s.TrimEnd == 0
+                                                                                      && Vector2.Distance(s.Path.Position, s.Circles[0].Position) < 1
+                                                                                      && Vector2.Distance(s.Path.Position + s.Path.Path.ControlPoints[^1].Position, s.Circles[^1].Position) < 1));
         }
 
         [Test]
@@ -105,17 +116,17 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             AddStep("select stream", () =>
             {
                 first = stream.Path.Path.ControlPoints[0];
-                second = stream.Path.Path.ControlPoints[1];
+                second = stream.Path.Path.ControlPoints[2];
                 EditorBeatmap.SelectedHitObjects.AddRange(stream.Circles);
             });
             AddUntilStep("stream selected", () => manager.SelectedStream.Value, () => Is.SameAs(stream));
 
-            AddStep("hover first section", () => InputManager.MoveMouseTo(toScreen(new Vector2(110, stream_y + 10))));
+            AddStep("hover first section", () => InputManager.MoveMouseTo(toScreen(pathPosition(0.25f))));
             AddStep("press A", () => InputManager.Key(Key.A));
-            AddAssert("first section gradual", () => stream.GetAccelerates(first));
-            AddAssert("second section not gradual", () => !stream.GetAccelerates(second));
+            AddAssert("first section not gradual", () => !stream.GetAccelerates(first));
+            AddAssert("second section not changed", () => !stream.GetAccelerates(second));
 
-            AddStep("hover second section", () => InputManager.MoveMouseTo(toScreen(new Vector2(280, stream_y + 10))));
+            AddStep("hover second section", () => InputManager.MoveMouseTo(toScreen(pathPosition(0.9f))));
             AddStep("hold D and scroll", () =>
             {
                 InputManager.PressKey(Key.D);
@@ -126,23 +137,49 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             AddAssert("first section does not wiggle", () => stream.GetWiggle(first), () => Is.EqualTo(0));
 
             AddStep("undo", () => Editor.Undo());
-            AddAssert("wiggle undone", () => manager.Streams.Single().GetWiggle(manager.Streams.Single().Path.Path.ControlPoints[1]), () => Is.EqualTo(0));
+            AddAssert("wiggle undone", () => manager.Streams.Single().GetWiggle(manager.Streams.Single().Path.Path.ControlPoints[2]), () => Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TestTrimmedStreamBecomesPartOnLoad()
+        {
+            Vector2[] positions = null!;
+
+            AddStep("add trimmed stream", () =>
+            {
+                var trimmed = stream.Clone()!;
+                trimmed.Path.StartTime = 5000;
+                trimmed.TrimStart = 2;
+                trimmed.TrimEnd = 3;
+                manager.Add(trimmed, new[] { new HitSampleInfo(HitSampleInfo.HIT_NORMAL) }, false);
+                positions = trimmed.Circles.Select(c => c.Position).ToArray();
+            });
+            AddAssert("circles hidden", () => positions.Length, () => Is.EqualTo(circleCount - 5));
+
+            AddStep("undo", () => Editor.Undo());
+            AddStep("redo", () => Editor.Redo());
+
+            AddAssert("part has no trims", () => manager.Streams.All(s => s.TrimStart == 0 && s.TrimEnd == 0));
+            AddAssert("part kept its circles", () => manager.Streams.Single(s => s.Path.StartTime > 4000).Circles.Select(c => c.Position),
+                () => Is.EqualTo(positions).Using<Vector2>((a, b) => Vector2.Distance(a, b) < 1));
         }
 
         private void dragBoxOverFirstCircles(int count)
         {
             AddStep("start drag above stream", () =>
             {
-                InputManager.MoveMouseTo(toScreen(stream.Circles[0].Position + new Vector2(-40, -60)));
+                InputManager.MoveMouseTo(toScreen(stream.Circles[0].Position + new Vector2(-40, -100)));
                 InputManager.PressButton(MouseButton.Left);
             });
             AddStep("drag past circle " + count, () =>
             {
                 var between = (stream.Circles[count - 1].Position + stream.Circles[count].Position) / 2;
-                InputManager.MoveMouseTo(toScreen(new Vector2(between.X, stream_y + 60)));
+                InputManager.MoveMouseTo(toScreen(new Vector2(between.X, stream_y + 80)));
             });
             AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
         }
+
+        private Vector2 pathPosition(float progress) => stream.Path.Position + stream.Path.Path.PositionAt(progress);
 
         private Vector2 toScreen(Vector2 playfieldPosition) => Editor.ChildrenOfType<OsuPlayfield>().First().ToScreenSpace(playfieldPosition);
     }
