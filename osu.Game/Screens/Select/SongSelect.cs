@@ -1522,7 +1522,7 @@ namespace osu.Game.Screens.Select
             if (originalSet == null)
                 return;
 
-            beatmapDownloader.DownloadAsDifficultyUpdate(originalSet, beatmap, configManager.Get<bool>(OsuSetting.PreferNoVideo));
+            beatmapDownloader.DownloadAsDifficultyUpdate(originalSet, beatmap);
         }
 
         /// <summary>

@@ -33,7 +33,7 @@ namespace osu.Game.Screens.Footer
         public const int CORNER_RADIUS = 10;
 
         public const int HEIGHT = 75;
-        protected const int BUTTON_WIDTH = 116;
+        public const int BUTTON_WIDTH = 116;
 
         /// <summary>
         /// The size of the clickable area of song select buttons in stable, which legacy skins design their artwork around.

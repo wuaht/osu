@@ -154,6 +154,14 @@ namespace osu.Game.Screens.Select
                 if (dbBeatmapSet.Status != onlineBeatmapSet.Status && dbBeatmapSet.Status != BeatmapOnlineStatus.LocallyModified)
                     dbBeatmapSet.Status = onlineBeatmapSet.Status;
 
+                if (dbBeatmapSet.OnlineOffset != onlineBeatmapSet.OnlineOffset)
+                {
+                    dbBeatmapSet.OnlineOffset = onlineBeatmapSet.OnlineOffset;
+
+                    foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
+                        dbBeatmap.UserSettings.Offset = 0;
+                }
+
                 foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
                 {
                     // beatmaps imported while connected to the development server had their online IDs reset (as it doesn't have the official beatmaps).

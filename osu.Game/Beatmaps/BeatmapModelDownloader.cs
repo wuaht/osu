@@ -10,6 +10,8 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps.Formats;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics.Sprites;
 using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.IO;
@@ -19,28 +21,27 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.BeatmapMirrors;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Utils;
+using osu.Game.Screens.Select;
 
 namespace osu.Game.Beatmaps
 {
     public class BeatmapModelDownloader : ModelDownloader<BeatmapSetInfo, IBeatmapSetInfo>
     {
-        private readonly IModelImporter<BeatmapSetInfo> beatmapImporter;
+        private readonly BeatmapManager beatmapManager;
         private readonly BeatmapMirrorProvider? mirrors;
 
-        protected override ArchiveDownloadRequest<IBeatmapSetInfo> CreateDownloadRequest(IBeatmapSetInfo set, bool minimiseDownloadSize)
+        public readonly Bindable<bool> PreferNoVideo = new Bindable<bool>();
+
+        private ArchiveDownloadRequest<IBeatmapSetInfo> createDownloadRequest(IBeatmapSetInfo set, bool noVideo)
         {
             if (mirrors?.IsActive == true)
-                return mirrors.CreateDownloadRequest(set, minimiseDownloadSize);
+                return mirrors.CreateDownloadRequest(set, noVideo);
 
-            return new DownloadBeatmapSetRequest(set, minimiseDownloadSize);
+            return new DownloadBeatmapSetRequest(set, noVideo);
         }
 
         public override ArchiveDownloadRequest<IBeatmapSetInfo>? GetExistingDownload(IBeatmapSetInfo model)
             => CurrentDownloads.Find(r => r.Model.OnlineID == model.OnlineID);
-
-        public bool Download(IBeatmapSetInfo model, bool withoutVideo) => Download(model, withoutVideo, null);
-
-        public void DownloadAsUpdate(BeatmapSetInfo originalModel, bool withoutVideo) => Download(originalModel, withoutVideo, originalModel);
 
         /// <summary>
         /// Downloads the set of <paramref name="beatmap"/>, but only takes over the new version of that one difficulty.
@@ -48,9 +49,8 @@ namespace osu.Game.Beatmaps
         /// </summary>
         /// <param name="originalSet">A detached copy of the local set containing <paramref name="beatmap"/>, including its files.</param>
         /// <param name="beatmap">The difficulty to update.</param>
-        /// <param name="withoutVideo">Whether to download the set without its video.</param>
-        public bool DownloadAsDifficultyUpdate(BeatmapSetInfo originalSet, BeatmapInfo beatmap, bool withoutVideo)
-            => DownloadAndImport(originalSet, withoutVideo, (notification, download) => importDifficultyUpdate(notification, download, originalSet, beatmap));
+        public bool DownloadAsDifficultyUpdate(BeatmapSetInfo originalSet, BeatmapInfo beatmap)
+            => DownloadAndImport(createDownloadRequest(originalSet, PreferNoVideo.Value), (notification, download) => importDifficultyUpdate(notification, download, originalSet, beatmap));
 
         private async Task<bool> importDifficultyUpdate(ProgressNotification notification, ImportTask download, BeatmapSetInfo originalSet, BeatmapInfo beatmap)
         {
@@ -64,7 +64,7 @@ namespace osu.Game.Beatmaps
                 if (original == null || originalFilename == null)
                     return fail($"Couldn't update \"{beatmap}\" as it is no longer part of its local beatmap set.");
 
-                mountedPath = (await beatmapImporter.BeginExternalEditing(originalSet).ConfigureAwait(false)).MountedPath;
+                mountedPath = (await beatmapManager.BeginExternalEditing(originalSet).ConfigureAwait(false)).MountedPath;
 
                 using (ArchiveReader reader = download.GetReader())
                 {
@@ -96,7 +96,7 @@ namespace osu.Game.Beatmaps
                     }
                 }
 
-                var imported = await beatmapImporter.ImportAsUpdate(notification, new ImportTask(mountedPath), originalSet).ConfigureAwait(false);
+                var imported = await beatmapManager.ImportAsUpdate(notification, new ImportTask(mountedPath), originalSet).ConfigureAwait(false);
 
                 if (imported == null)
                     return false;
@@ -220,11 +220,44 @@ namespace osu.Game.Beatmaps
         /// <param name="beatmapImporter">The importer for downloaded beatmap sets.</param>
         /// <param name="api">The API to perform the downloads with.</param>
         /// <param name="mirrors">Provides the beatmap mirror to download from while the official servers can't be used. If <c>null</c>, the official servers are always used.</param>
-        public BeatmapModelDownloader(IModelImporter<BeatmapSetInfo> beatmapImporter, IAPIProvider api, BeatmapMirrorProvider? mirrors = null)
+        public BeatmapModelDownloader(BeatmapManager beatmapImporter, IAPIProvider api, BeatmapMirrorProvider? mirrors = null)
             : base(beatmapImporter, api)
         {
-            this.beatmapImporter = beatmapImporter;
+            beatmapManager = beatmapImporter;
             this.mirrors = mirrors;
         }
+
+        public virtual void Download(IBeatmapSetInfo model, bool isAutomaticDownload = false, bool? noVideoOverride = null)
+        {
+            if (PresentDialog != null)
+            {
+                BeatmapSetInfo? localModel = model as BeatmapSetInfo ?? beatmapManager.QueryBeatmapSet(s => s.OnlineID == model.OnlineID)?.PerformRead(s => s.Detach());
+
+                if (localModel?.Status == BeatmapOnlineStatus.LocallyModified)
+                {
+                    if (isAutomaticDownload)
+                    {
+                        PostNotification?.Invoke(new SimpleNotification
+                        {
+                            Text = "Automatic beatmap download was aborted because of local changes. Please check and start a manual download.",
+                            Icon = FontAwesome.Solid.ExclamationTriangle,
+                        });
+                    }
+                    else
+                    {
+                        PresentDialog(new UpdateLocalConfirmationDialog(() =>
+                        {
+                            Download(createDownloadRequest(localModel, noVideoOverride ?? PreferNoVideo.Value), localModel);
+                        }));
+                    }
+
+                    return;
+                }
+            }
+
+            base.Download(createDownloadRequest(model, noVideoOverride ?? PreferNoVideo.Value), null);
+        }
+
+        public void DownloadAsUpdate(BeatmapSetInfo originalModel) => Download(createDownloadRequest(originalModel, PreferNoVideo.Value), originalModel);
     }
 }

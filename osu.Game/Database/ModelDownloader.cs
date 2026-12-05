@@ -11,6 +11,7 @@ using osu.Framework.Logging;
 using osu.Game.Extensions;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
+using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Notifications;
 
 namespace osu.Game.Database
@@ -20,6 +21,8 @@ namespace osu.Game.Database
         where T : class
     {
         public Action<Notification>? PostNotification { protected get; set; }
+
+        public Action<PopupDialog>? PresentDialog { protected get; set; }
 
         public event Action<ArchiveDownloadRequest<T>>? DownloadBegan;
 
@@ -36,30 +39,19 @@ namespace osu.Game.Database
             this.api = api;
         }
 
-        /// <summary>
-        /// Creates the download request for this <typeparamref name="T"/>.
-        /// </summary>
-        /// <param name="model">The <typeparamref name="T"/> to be downloaded.</param>
-        /// <param name="minimiseDownloadSize">Whether this download should be optimised for slow connections. Generally means extras are not included in the download bundle.</param>
-        /// <returns>The request object.</returns>
-        protected abstract ArchiveDownloadRequest<T> CreateDownloadRequest(T model, bool minimiseDownloadSize);
-
-        protected bool Download(T model, bool minimiseDownloadSize, TModel? originalModel)
-            => DownloadAndImport(model, minimiseDownloadSize, async (notification, task) => originalModel != null
+        protected bool Download(ArchiveDownloadRequest<T> request, TModel? originalModel)
+            => DownloadAndImport(request, async (notification, task) => originalModel != null
                 ? await importer.ImportAsUpdate(notification, task, originalModel).ConfigureAwait(false) != null
                 : (await importer.Import(notification, new[] { task }).ConfigureAwait(false)).Any());
 
         /// <summary>
-        /// Downloads <paramref name="model"/> and hands the downloaded archive to <paramref name="import"/> instead of the default import.
+        /// Performs <paramref name="request"/> and hands the downloaded archive to <paramref name="import"/> instead of the default import.
         /// </summary>
-        /// <param name="model">The <typeparamref name="T"/> to be downloaded.</param>
-        /// <param name="minimiseDownloadSize">Whether this download should be optimised for slow connections.</param>
+        /// <param name="request">The download request.</param>
         /// <param name="import">Imports the downloaded archive, updating the given notification. Returns whether the import succeeded.</param>
-        protected bool DownloadAndImport(T model, bool minimiseDownloadSize, Func<ProgressNotification, ImportTask, Task<bool>> import)
+        protected bool DownloadAndImport(ArchiveDownloadRequest<T> request, Func<ProgressNotification, ImportTask, Task<bool>> import)
         {
-            if (!canDownload(model)) return false;
-
-            var request = CreateDownloadRequest(model, minimiseDownloadSize);
+            if (!canDownload(request.Model)) return false;
 
             DownloadNotification notification = new DownloadNotification
             {

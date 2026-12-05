@@ -444,7 +444,7 @@ namespace osu.Game.Screens.Select
             if (beatmap.IsDefault || infoCardTexture != update_card)
                 return;
 
-            beatmapDownloader?.DownloadAsUpdate(beatmap.Value.BeatmapSetInfo, config.Get<bool>(OsuSetting.PreferNoVideo));
+            beatmapDownloader?.DownloadAsUpdate(beatmap.Value.BeatmapSetInfo);
         }
 
         /// <summary>

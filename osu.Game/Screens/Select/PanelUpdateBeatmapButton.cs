@@ -75,7 +75,6 @@ namespace osu.Game.Screens.Select
             Height = 22f;
         }
 
-        private Bindable<bool> preferNoVideo = null!;
         private Bindable<bool> backupOnUpdate = null!;
 
         [BackgroundDependencyLoader]
@@ -83,7 +82,6 @@ namespace osu.Game.Screens.Select
         {
             const float icon_size = 12;
 
-            preferNoVideo = config.GetBindable<bool>(OsuSetting.PreferNoVideo);
             backupOnUpdate = config.GetBindable<bool>(OsuSetting.SlopBackupOnUpdate);
 
             Content.Anchor = Anchor.Centre;
@@ -176,6 +174,9 @@ namespace osu.Game.Screens.Select
                 return;
             }
 
+            // TODO: See if we can make this code path use the standard Download method.
+            // Right now it isn't because of the final `attachExistingDownload` call needing to fire post-download operation, seemingly.
+
             if (dialogOverlay != null && beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && !updateConfirmed)
             {
                 dialogOverlay.Push(new UpdateLocalConfirmationDialog(() =>
@@ -206,7 +207,7 @@ namespace osu.Game.Screens.Select
                 });
             }
 
-            beatmapDownloader.DownloadAsUpdate(beatmapSet, preferNoVideo.Value);
+            beatmapDownloader.DownloadAsUpdate(beatmapSet);
             attachExistingDownload();
         }
 
