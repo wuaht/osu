@@ -22,7 +22,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
     /// </summary>
     /// <remarks>
     /// Moving, rotating, scaling, mirroring or time-shifting all circles of a stream together is applied to the stream.
-    /// Removing some of its circles cuts the stream into parts which stay streams.
+    /// Removing some of its circles, or moving some of them together, cuts the stream into parts which stay streams.
     /// Any other change to its circles turns them into regular hit circles.
     /// </remarks>
     public partial class EditorStreamManager : Component
@@ -485,7 +485,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                     else if (stream.EndSlider == null && tryAttachEndSlider(stream, hitObjects))
                         continue;
 
-                    if (stream.Circles.Any(c => !hitObjects.Contains(c)) && trySplit(stream, hitObjects))
+                    if (trySplit(stream, hitObjects))
                     {
                         dirty = true;
                         removed = true;
@@ -582,9 +582,11 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
         /// <summary>
         /// Cuts <paramref name="stream"/> at circles which were removed from the beatmap (e.g. deleted or replaced by a placement),
-        /// keeping every remaining run of at least two untouched circles as its own stream. Single leftover circles become regular hit circles.
+        /// and between circles which were moved (e.g. after selecting them with a drag box) and those which weren't.
+        /// Every remaining run of at least two untouched circles is kept as its own stream, and so is every run of at least two circles which were moved, rotated, scaled or time-shifted together.
+        /// Single leftover circles become regular hit circles.
         /// </summary>
-        /// <returns>Whether the stream was replaced by its parts. If <c>false</c>, the remaining circles were changed otherwise and the stream is left to <see cref="validate"/>.</returns>
+        /// <returns>Whether the stream was replaced by its parts. If <c>false</c>, the stream is left to <see cref="validate"/>, which also applies changes of all of its circles.</returns>
         private bool trySplit(EditorStream stream, HashSet<HitObject> hitObjects)
         {
             var circles = stream.Circles;
@@ -593,12 +595,13 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             if (circles.Count != snapshot.Length)
                 return false;
 
-            for (int i = 0; i < circles.Count; i++)
-            {
-                if (hitObjects.Contains(circles[i])
-                    && (Math.Abs(circles[i].StartTime - snapshot[i].Time) > 0.01 || Vector2.Distance(circles[i].Position, snapshot[i].Position) > 0.01f))
-                    return false;
-            }
+            var states = circles.Select((c, i) => !hitObjects.Contains(c) ? CircleState.Removed
+                                     : Math.Abs(c.StartTime - snapshot[i].Time) > 0.01 || Vector2.Distance(c.Position, snapshot[i].Position) > 0.01f ? CircleState.Moved
+                                     : CircleState.Unchanged).ToArray();
+
+            // moving all circles or none is left to validate.
+            if (!states.Contains(CircleState.Removed) && (!states.Contains(CircleState.Moved) || !states.Contains(CircleState.Unchanged)))
+                return false;
 
             int index = streams.IndexOf(stream);
             streams.RemoveAt(index);
@@ -610,19 +613,35 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             for (int start = 0; start < circles.Count; start++)
             {
-                if (!hitObjects.Contains(circles[start]))
+                if (states[start] == CircleState.Removed)
                     continue;
 
                 int end = start;
-                while (end + 1 < circles.Count && hitObjects.Contains(circles[end + 1]))
+                while (end + 1 < circles.Count && states[end + 1] == states[start])
                     end++;
 
                 var run = circles.GetRange(start, end - start + 1);
                 bool isLast = end == circles.Count - 1;
 
+                if (states[start] == CircleState.Moved)
+                {
+                    // shortcut: the end slider isn't moved along with the last circles, it is left behind as a regular slider.
+                    if (run.Count > 1 && createMovedPart(stream, start, end) is EditorStream movedPart)
+                    {
+                        movedPart.Circles.AddRange(run);
+                        takeSnapshot(movedPart);
+                        streams.Insert(index++, movedPart);
+                    }
+
+                    start = end;
+                    continue;
+                }
+
                 // a slider which replaced the circle after the run (e.g. placed at its time) becomes the end of the run's part.
                 var sliderTarget = isLast ? stream.EndSliderSnapshot : snapshot[end + 1];
-                var runSlider = isLast ? endSlider : findEndSlider(sliderTarget.Time, sliderTarget.Position, OsuHitObject.OBJECT_RADIUS, new HashSet<HitObject>());
+                var runSlider = isLast ? endSlider
+                    : states[end + 1] == CircleState.Removed ? findEndSlider(sliderTarget.Time, sliderTarget.Position, OsuHitObject.OBJECT_RADIUS, new HashSet<HitObject>())
+                    : null;
 
                 var expected = run.Select(c => (c.StartTime, c.Position)).ToList();
                 if (runSlider != null)
@@ -647,6 +666,36 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Creates a stream for the circles <paramref name="first"/> to <paramref name="last"/> of <paramref name="stream"/>, which were moved away from it together.
+        /// </summary>
+        /// <returns>The part, or <c>null</c> if the circles weren't moved, rotated, scaled or time-shifted together.</returns>
+        private EditorStream? createMovedPart(EditorStream stream, int first, int last)
+        {
+            var run = stream.Circles.GetRange(first, last - first + 1);
+            var from = stream.Snapshot.Skip(first).Take(run.Count).ToList();
+
+            double timeOffset = run[0].StartTime - from[0].Time;
+
+            for (int i = 1; i < run.Count; i++)
+            {
+                if (Math.Abs(run[i].StartTime - from[i].Time - timeOffset) > 1)
+                    return null;
+            }
+
+            if (!tryFindSimilarity(from.Select(s => s.Position).ToList(), run.Select(c => c.Position).ToList(), out var transform, out float scale))
+                return null;
+
+            var part = createPart(stream, first, last, from);
+
+            if (part == null)
+                return null;
+
+            part.Path.StartTime += timeOffset;
+            part.Transform(transform, scale);
+            return part;
         }
 
         /// <summary>
@@ -730,6 +779,14 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 to.Add(stream.EndSlider.Position);
             }
 
+            return tryFindSimilarity(from, to, out transform, out scale);
+        }
+
+        /// <summary>
+        /// Finds a transformation consisting of a translation, rotation, uniform scale and optionally a reflection which maps <paramref name="from"/> to <paramref name="to"/>.
+        /// </summary>
+        private static bool tryFindSimilarity(List<Vector2> from, List<Vector2> to, out Func<Vector2, Vector2> transform, out float scale)
+        {
             Vector2 from0 = from[0];
             Vector2 to0 = to[0];
             Vector2 fromSpan = from[^1] - from0;
@@ -800,6 +857,13 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             Invalid,
         }
 
+        private enum CircleState
+        {
+            Unchanged,
+            Moved,
+            Removed,
+        }
+
         #endregion
 
         private void write()
@@ -819,6 +883,10 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 {
                     pendingSelected.Add(h);
                     pendingDeselected.Remove(h);
+
+                    // a drag box only selects the circles inside of it.
+                    if (editorBeatmap.SelectingFromDragBox && GetStream(h) is EditorStream stream)
+                        individuallySelected.Add(stream);
                 }
             }
 
@@ -854,7 +922,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         }
 
         /// <summary>
-        /// Streams are selected and deselected as a whole, unless their circles were selected individually via <see cref="SelectSingleCircle"/>.
+        /// Streams are selected and deselected as a whole, unless their circles were selected individually via <see cref="SelectSingleCircle"/> or a drag box.
         /// </summary>
         private void syncSelection()
         {

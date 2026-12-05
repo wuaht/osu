@@ -59,6 +59,9 @@ namespace osu.Game.Screens.Edit.Compose.Components
         [Resolved(CanBeNull = true)]
         private IEditorChangeHandler changeHandler { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private EditorBeatmap editorBeatmap { get; set; }
+
         protected readonly BindableList<T> SelectedItems = new BindableList<T>();
 
         protected BlueprintContainer()
@@ -264,7 +267,19 @@ namespace osu.Game.Screens.Edit.Compose.Components
             {
                 lastDragEvent.Target = this;
                 DragBox.HandleDrag(lastDragEvent);
-                UpdateSelectionFromDragBox(selectionBeforeDrag);
+
+                if (editorBeatmap != null)
+                    editorBeatmap.SelectingFromDragBox = true;
+
+                try
+                {
+                    UpdateSelectionFromDragBox(selectionBeforeDrag);
+                }
+                finally
+                {
+                    if (editorBeatmap != null)
+                        editorBeatmap.SelectingFromDragBox = false;
+                }
             }
         }
 

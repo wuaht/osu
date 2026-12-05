@@ -335,6 +335,11 @@ namespace osu.Game.Screens.Edit
         /// </summary>
         public readonly Bindable<string[]> SlopStreams;
 
+        /// <summary>
+        /// Whether <see cref="SelectedHitObjects"/> is currently being changed by a drag box, which selects stream circles individually instead of whole streams.
+        /// </summary>
+        public bool SelectingFromDragBox { get; set; }
+
         string[] IBeatmap.SlopStreams
         {
             get => PlayableBeatmap.SlopStreams;

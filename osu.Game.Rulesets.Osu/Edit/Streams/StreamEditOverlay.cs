@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
@@ -61,6 +62,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         private Container<DensityLabel> densityLabels = null!;
         private Container<AngleLabel> angleLabels = null!;
 
+        private InputManager inputManager = null!;
+
         private int lastLineVersion = -1;
         private Vector2 lastLinePosition;
 
@@ -78,6 +81,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            inputManager = GetContainingInputManager()!;
 
             selectedStream.BindTo(streamManager.SelectedStream);
             selectedStream.BindValueChanged(s => show(s.NewValue), true);
@@ -143,9 +148,12 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             foreach (var anchor in anchors.Where(a => densityLabels.All(l => l.ControlPoint != a.Point)))
                 densityLabels.Add(new DensityLabel(stream, anchor.Point));
 
+            var hoveredSection = sectionAt(ToLocalSpace(inputManager.CurrentState.Mouse.Position));
+
             foreach (var label in densityLabels)
             {
                 label.Position = stream.Path.Position + label.ControlPoint.Position + new Vector2(0, (float)stream.Path.Radius * 0.6f + 8);
+                label.Highlighted = label.ControlPoint == hoveredSection;
                 label.UpdateText();
             }
 
@@ -193,7 +201,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             Vector2 position = e.MousePosition - stream.Path.Position;
 
-            if (distanceToPath(stream.Path, position) > insertion_distance)
+            if (nearestOnPath(stream.Path, position).Distance > insertion_distance)
                 return false;
 
             var controlPoints = stream.Path.Path.ControlPoints;
@@ -205,10 +213,16 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             return true;
         }
 
-        private static float distanceToPath(Slider slider, Vector2 position)
+        /// <summary>
+        /// Finds the point of the path closest to <paramref name="position"/>, relative to the start of the path.
+        /// </summary>
+        /// <returns>The distance to that point, and how far along the path it lies.</returns>
+        private static (float Distance, double Progress) nearestOnPath(Slider slider, Vector2 position)
         {
             var path = slider.Path.CalculatedPath;
             float minDistance = float.MaxValue;
+            double progress = 0;
+            double travelled = 0;
 
             for (int i = 1; i < path.Count; i++)
             {
@@ -217,10 +231,104 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 Vector2 ab = b - a;
 
                 float t = ab.LengthSquared > 0 ? Math.Clamp(Vector2.Dot(position - a, ab) / ab.LengthSquared, 0, 1) : 0;
-                minDistance = Math.Min(minDistance, Vector2.Distance(position, a + ab * t));
+                float distance = Vector2.Distance(position, a + ab * t);
+
+                if (distance < minDistance)
+                {
+                    minDistance = distance;
+                    progress = travelled + ab.Length * t;
+                }
+
+                travelled += ab.Length;
             }
 
-            return minDistance;
+            return (minDistance, progress);
+        }
+
+        /// <summary>
+        /// The density anchor starting the section of the path below <paramref name="position"/>, if it is close to the path.
+        /// </summary>
+        private PathControlPoint? sectionAt(Vector2 position)
+        {
+            if (stream == null)
+                return null;
+
+            var (distance, progress) = nearestOnPath(stream.Path, position - stream.Path.Position);
+
+            if (distance > insertion_distance)
+                return null;
+
+            var anchors = stream.GetDensityAnchors();
+            int index = anchors.FindLastIndex(a => a.Distance <= progress + 0.01);
+
+            // an anchor at the end of the path only ends the section before it.
+            if (index > 0 && anchors[index].Distance >= stream.Path.Path.Distance - 0.01)
+                index--;
+
+            return index >= 0 ? anchors[index].Point : null;
+        }
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.ControlPressed || e.AltPressed || e.ShiftPressed || e.SuperPressed || (e.Key != Key.A && e.Key != Key.D))
+                return false;
+
+            var section = sectionAt(e.MousePosition);
+
+            if (stream == null || section == null)
+                return false;
+
+            if (e.Key == Key.A && !e.Repeat)
+            {
+                bool accelerates = !stream.GetAccelerates(section);
+                var last = stream.Path.Path.ControlPoints[^1];
+
+                changeHandler?.BeginChange();
+                stream.SetAccelerates(section, accelerates);
+
+                // a section reaching the end of the path needs a density there to change to.
+                if (accelerates && section != last && stream.GetNextDensityAnchor(section) == null)
+                    stream.SetDensity(last, stream.GetDensity(section));
+
+                applyLayout(stream);
+                changeHandler?.EndChange();
+            }
+
+            // D is held while scrolling to change the wiggle instead.
+            return true;
+        }
+
+        protected override bool OnScroll(ScrollEvent e)
+        {
+            if (!e.CurrentState.Keyboard.Keys.IsPressed(Key.D) || e.ControlPressed || e.AltPressed || e.SuperPressed)
+                return false;
+
+            var section = sectionAt(e.MousePosition);
+
+            if (stream == null || section == null)
+                return false;
+
+            double step = e.ShiftPressed ? 0.01 : 0.1;
+
+            changeHandler?.BeginChange();
+            stream.SetWiggle(section, Math.Round(stream.GetWiggle(section) / step) * step + scrollSteps(e) * step);
+            applyLayout(stream);
+            changeHandler?.EndChange();
+
+            return true;
+        }
+
+        private void applyLayout(EditorStream editedStream)
+        {
+            streamManager.Invalidate(editedStream);
+            streamManager.ApplyPendingLayouts();
+        }
+
+        private static int scrollSteps(ScrollEvent e)
+        {
+            // shift+scroll arrives as a horizontal scroll on some platforms.
+            float delta = e.ScrollDelta.Y != 0 ? e.ScrollDelta.Y : e.ScrollDelta.X;
+            return Math.Sign(delta) * (int)Math.Max(1, Math.Round(Math.Abs(delta)));
         }
 
         private void removeControlPoints(List<PathControlPoint> toRemove)
@@ -401,16 +509,36 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 return e.Button == MouseButton.Left;
             }
 
+            private bool highlighted;
+
+            /// <summary>
+            /// Whether the cursor is above this label's section of the path, which the A and D keys then apply to.
+            /// </summary>
+            public bool Highlighted
+            {
+                set
+                {
+                    if (highlighted == value)
+                        return;
+
+                    highlighted = value;
+                    updateBackground();
+                }
+            }
+
+            private void updateBackground() => background.FadeTo(IsHovered || highlighted ? 0.9f : 0.6f, 100);
+
             protected override bool OnHover(HoverEvent e)
             {
-                background.FadeTo(0.9f, 100);
-                return base.OnHover(e);
+                bool handled = base.OnHover(e);
+                updateBackground();
+                return handled;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
-                background.FadeTo(0.6f, 100);
                 base.OnHoverLost(e);
+                updateBackground();
             }
 
             protected override bool OnScroll(ScrollEvent e)
@@ -418,12 +546,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 double step = e.ShiftPressed ? 0.01 : 0.1;
                 double density = stream.GetDensity(ControlPoint);
 
-                // shift+scroll arrives as a horizontal scroll on some platforms.
-                float delta = e.ScrollDelta.Y != 0 ? e.ScrollDelta.Y : e.ScrollDelta.X;
-                int steps = Math.Sign(delta) * (int)Math.Max(1, Math.Round(Math.Abs(delta)));
-
                 // snap to the step so that scrolling from e.g. 1.05 doesn't stay off-grid.
-                double newDensity = Math.Round(density / step) * step + steps * step;
+                double newDensity = Math.Round(density / step) * step + scrollSteps(e) * step;
 
                 changeHandler?.BeginChange();
                 stream.SetDensity(ControlPoint, newDensity);
