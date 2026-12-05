@@ -11,6 +11,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
@@ -18,11 +19,11 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
-using osuTK.Input;
 using WebCommonStrings = osu.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace osu.Game.Screens.Edit.Discussion
@@ -30,7 +31,7 @@ namespace osu.Game.Screens.Edit.Discussion
     /// <summary>
     /// Shows a <see cref="DiscussionPrompt"/> above the discussion, such as for signing into the website or entering a reason.
     /// </summary>
-    public partial class DiscussionPromptOverlay : Container
+    public partial class DiscussionPromptOverlay : Container, IKeyBindingHandler<GlobalAction>
     {
         private readonly Container content;
 
@@ -92,15 +93,18 @@ namespace osu.Game.Screens.Edit.Discussion
 
         protected override bool OnScroll(ScrollEvent e) => true;
 
-        protected override bool OnKeyDown(KeyDownEvent e)
+        // back is handled as a key binding rather than raw escape, as the editor would otherwise receive it first and exit.
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
-            if (e.Key == Key.Escape && Current != null)
-            {
-                Current.Close();
-                return true;
-            }
+            if (e.Action != GlobalAction.Back || e.Repeat || Current == null)
+                return false;
 
-            return base.OnKeyDown(e);
+            Current.Close();
+            return true;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
         }
     }
 

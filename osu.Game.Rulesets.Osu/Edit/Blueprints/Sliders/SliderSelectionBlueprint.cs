@@ -19,6 +19,7 @@ using osu.Framework.Utils;
 using osu.Game.Audio;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Edit;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
@@ -33,7 +34,7 @@ using osuTK.Input;
 
 namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
 {
-    public partial class SliderSelectionBlueprint : OsuSelectionBlueprint<Slider>
+    public partial class SliderSelectionBlueprint : OsuSelectionBlueprint<Slider>, IKeyBindingHandler<GlobalAction>
     {
         protected new DrawableSlider DrawableObject => (DrawableSlider)base.DrawableObject;
 
@@ -872,16 +873,24 @@ namespace osu.Game.Rulesets.Osu.Edit.Blueprints.Sliders
             changeHandler?.EndChange();
         }
 
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            // handled before the blueprint container deselects on back, so that cancelling a mirror keeps the slider selected.
+            if (e.Action != GlobalAction.Back || e.Repeat || !IsSelected || mirrorOriginal == null)
+                return false;
+
+            endMirror(false);
+            return true;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
+        }
+
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             if (!IsSelected)
                 return false;
-
-            if (e.Key == Key.Escape && mirrorOriginal != null)
-            {
-                endMirror(false);
-                return true;
-            }
 
             if (e.Key == Key.F && e.ControlPressed && e.ShiftPressed)
             {
