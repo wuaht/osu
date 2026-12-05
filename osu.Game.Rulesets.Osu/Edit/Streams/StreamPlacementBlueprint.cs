@@ -19,6 +19,7 @@ using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Screens.Edit;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 namespace osu.Game.Rulesets.Osu.Edit.Streams
 {
@@ -55,6 +56,16 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// Anchors without an entry continue the density of the previous one.
         /// </summary>
         private readonly Dictionary<PathControlPoint, double> anchorDensities = new Dictionary<PathControlPoint, double>();
+
+        /// <summary>
+        /// The wiggles chosen by scrolling while holding D, keyed by the anchors which start their segments.
+        /// </summary>
+        private readonly Dictionary<PathControlPoint, double> anchorWiggles = new Dictionary<PathControlPoint, double>();
+
+        /// <summary>
+        /// The segments toggled to gradually change their density with A, keyed by their starting anchors, with the density they change to (if one was chosen).
+        /// </summary>
+        private readonly Dictionary<PathControlPoint, double?> gradualTargets = new Dictionary<PathControlPoint, double?>();
 
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
@@ -129,7 +140,16 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
                 var points = stream.Path.Path.ControlPoints;
                 densityLabel.Position = HitObject.Position + points[^1].Position + new Vector2(0, circleScale * OsuHitObject.OBJECT_RADIUS * 0.6f + 8);
-                densityText.Text = $"{stream.GetDensity(points[^1]).ToString("0.0#", CultureInfo.InvariantCulture)}x";
+                var segmentStart = points[HitObject.Path.ControlPoints.IndexOf(currentSegmentStart())];
+                string text = $"{format(stream.GetDensity(segmentStart))}x";
+
+                if (stream.GetAccelerates(segmentStart))
+                    text += $" → {format(stream.GetDensity(points[^1]))}x";
+
+                double wiggle = stream.GetWiggle(segmentStart);
+                densityText.Text = text + (wiggle != 0 ? $" · w{format(wiggle)}" : string.Empty);
+
+                static string format(double value) => value.ToString("0.0#", CultureInfo.InvariantCulture);
             }
 
             while (circlePieces.Count < layout.Count)
@@ -164,26 +184,66 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             double step = e.ShiftPressed ? 0.01 : 0.1;
             var stream = createStream();
-            double density = stream.GetDensity(stream.Path.Path.ControlPoints[^1]);
+            var streamPoints = stream.Path.Path.ControlPoints;
+            var segmentStart = currentSegmentStart();
 
             // shift+scroll arrives as a horizontal scroll on some platforms.
             float delta = e.ScrollDelta.Y != 0 ? e.ScrollDelta.Y : e.ScrollDelta.X;
             int steps = Math.Sign(delta) * (int)Math.Max(1, Math.Round(Math.Abs(delta)));
 
-            double newDensity = Math.Clamp(Math.Round(Math.Round(density / step) * step + steps * step, 2), EditorStream.MIN_DENSITY, EditorStream.MAX_DENSITY);
+            double adjust(double value) => Math.Round(Math.Round(value / step) * step + steps * step, 2);
 
-            // the density applies to the whole segment being drawn, from the anchor which starts it to the cursor,
-            // so that its circles are evenly spaced instead of ramping from the previous density.
-            int segmentStart = points.Count - 1;
-
-            while (segmentStart > 0 && (segmentStart == points.Count - 1 || points[segmentStart].Type == null))
-                segmentStart--;
-
-            for (int i = segmentStart; i < points.Count; i++)
-                anchorDensities[points[i]] = newDensity;
+            if (e.CurrentState.Keyboard.Keys.IsPressed(Key.D))
+                anchorWiggles[segmentStart] = Math.Clamp(adjust(stream.GetWiggle(streamPoints[points.IndexOf(segmentStart)])), -1, 1);
+            // a gradual segment keeps the density it starts with, and scrolling chooses the one it changes to at the cursor.
+            else if (gradualTargets.ContainsKey(segmentStart))
+                gradualTargets[segmentStart] = Math.Clamp(adjust(stream.GetDensity(streamPoints[^1])), EditorStream.MIN_DENSITY, EditorStream.MAX_DENSITY);
+            else
+                anchorDensities[segmentStart] = Math.Clamp(adjust(stream.GetDensity(streamPoints[points.IndexOf(segmentStart)])), EditorStream.MIN_DENSITY, EditorStream.MAX_DENSITY);
 
             OnSliderUpdated();
             return true;
+        }
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (PlacementActive != PlacementState.Active || HitObject.Path.ControlPoints.Count == 0 || e.ControlPressed || e.AltPressed || e.ShiftPressed || e.SuperPressed)
+                return base.OnKeyDown(e);
+
+            switch (e.Key)
+            {
+                case Key.A:
+                    if (e.Repeat)
+                        return true;
+
+                    var segmentStart = currentSegmentStart();
+
+                    if (!gradualTargets.Remove(segmentStart))
+                        gradualTargets[segmentStart] = null;
+
+                    OnSliderUpdated();
+                    return true;
+
+                // held while scrolling to change the wiggle instead of the density.
+                case Key.D:
+                    return true;
+            }
+
+            return base.OnKeyDown(e);
+        }
+
+        /// <summary>
+        /// The anchor which starts the segment being drawn.
+        /// </summary>
+        private PathControlPoint currentSegmentStart()
+        {
+            var points = HitObject.Path.ControlPoints;
+            int index = points.Count - 1;
+
+            while (index > 0 && (index == points.Count - 1 || points[index].Type == null))
+                index--;
+
+            return points[index];
         }
 
         /// <summary>
@@ -269,17 +329,41 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             stream.Path.StartTime = HitObject.StartTime;
             stream.Path.Position = HitObject.Position;
-            foreach (var point in HitObject.Path.ControlPoints)
+            var points = HitObject.Path.ControlPoints;
+
+            // the density a gradual segment changes to, applied to the anchor which ends it.
+            double? pendingTarget = null;
+
+            for (int i = 0; i < points.Count; i++)
             {
+                var point = points[i];
                 var copy = new PathControlPoint(point.Position, point.Type);
                 stream.Path.Path.ControlPoints.Add(copy);
 
+                bool isAnchor = point.Type != null || i == 0 || i == points.Count - 1;
+
+                // values are set as soon as their anchor is added, so that the following anchors without values of their own continue them.
                 if (anchorDensities.TryGetValue(point, out double density))
                     stream.SetDensity(copy, density);
+                else if (isAnchor && pendingTarget != null)
+                    stream.SetDensity(copy, pendingTarget.Value);
                 // the stream starts with the slider velocity of the toolbox unless a different density was chosen for its first anchor.
-                // this is set before the following anchors are added, so that the ones without a density continue it.
-                else if (point == HitObject.Path.ControlPoints[0])
+                else if (i == 0)
                     stream.SetDensity(copy, sliderVelocityToolbox?.SliderVelocity.Value ?? 1);
+
+                if (!isAnchor)
+                    continue;
+
+                pendingTarget = null;
+
+                if (anchorWiggles.TryGetValue(point, out double wiggle))
+                    stream.SetWiggle(copy, wiggle);
+
+                if (gradualTargets.TryGetValue(point, out double? target))
+                {
+                    stream.SetAccelerates(copy, true);
+                    pendingTarget = target ?? stream.GetDensity(copy);
+                }
             }
 
             return stream;
