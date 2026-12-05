@@ -73,6 +73,10 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
         private readonly HashSet<PathControlPoint> accelerating = new HashSet<PathControlPoint>();
 
+        private readonly Dictionary<PathControlPoint, double> curves = new Dictionary<PathControlPoint, double>();
+
+        private readonly Dictionary<PathControlPoint, double> wiggles = new Dictionary<PathControlPoint, double>();
+
         /// <summary>
         /// Whether <paramref name="point"/> lies on the path and therefore carries a density.
         /// This is the case for the first and last anchor, and every anchor which starts a new segment.
@@ -87,32 +91,60 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// The density of the circles at <paramref name="point"/>, as a multiple of the regular distance snap spacing.
         /// Anchors without a density of their own continue the density of the previous one.
         /// </summary>
-        public double GetDensity(PathControlPoint point)
-        {
-            if (densities.TryGetValue(point, out double density))
-                return density;
+        public double GetDensity(PathControlPoint point) => getInherited(densities, point, 1);
 
-            double previous = 1;
+        public void SetDensity(PathControlPoint point, double density) => setInherited(densities, point, Math.Clamp(Math.Round(density, 2), MIN_DENSITY, MAX_DENSITY), 1);
+
+        /// <summary>
+        /// How far the circles of the section starting at <paramref name="point"/> alternate sideways from the path, as a multiple of twice their spacing, in the range [-1, 1].
+        /// Like densities, anchors without a wiggle of their own continue the wiggle of the previous one.
+        /// </summary>
+        public double GetWiggle(PathControlPoint point) => getInherited(wiggles, point, 0);
+
+        public void SetWiggle(PathControlPoint point, double wiggle) => setInherited(wiggles, point, Math.Clamp(Math.Round(wiggle, 2), -1, 1), 0);
+
+        /// <summary>
+        /// The shape of the gradual change from <paramref name="point"/> to the next anchor, in the range [-1, 1].
+        /// 0 changes linearly, positive values change mostly towards the next anchor, negative values mostly right after this one.
+        /// </summary>
+        public double GetCurve(PathControlPoint point) => curves.GetValueOrDefault(point);
+
+        public void SetCurve(PathControlPoint point, double curve)
+        {
+            curve = Math.Clamp(Math.Round(curve, 2), -1, 1);
+
+            if (curve == 0)
+                curves.Remove(point);
+            else
+                curves[point] = curve;
+        }
+
+        private double getInherited(Dictionary<PathControlPoint, double> values, PathControlPoint point, double fallback)
+        {
+            if (values.TryGetValue(point, out double value))
+                return value;
+
+            double previous = fallback;
 
             foreach (var p in Path.Path.ControlPoints)
             {
                 if (p == point)
                     break;
 
-                if (densities.TryGetValue(p, out double d))
-                    previous = d;
+                if (values.TryGetValue(p, out double v))
+                    previous = v;
             }
 
             return previous;
         }
 
-        public void SetDensity(PathControlPoint point, double density)
+        private void setInherited(Dictionary<PathControlPoint, double> values, PathControlPoint point, double value, double fallback)
         {
-            // anchors without a density of their own would otherwise follow the new density, changing the sections after this one too.
-            foreach (var p in Path.Path.ControlPoints.Where(p => p != point && HasDensity(p) && !densities.ContainsKey(p)).ToArray())
-                densities[p] = GetDensity(p);
+            // anchors without a value of their own would otherwise follow the new value, changing the sections after this one too.
+            foreach (var p in Path.Path.ControlPoints.Where(p => p != point && HasDensity(p) && !values.ContainsKey(p)).ToArray())
+                values[p] = getInherited(values, p, fallback);
 
-            densities[point] = Math.Clamp(Math.Round(density, 2), MIN_DENSITY, MAX_DENSITY);
+            values[point] = value;
         }
 
         /// <summary>
@@ -165,6 +197,17 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 point.Position = transform(Path.Position + point.Position) - newPosition;
 
             Path.Position = newPosition;
+
+            // a mirrored path turns the other way, so the circles have to wiggle to the other side to stay in place.
+            Vector2 origin = transform(Vector2.Zero);
+            Vector2 x = transform(Vector2.UnitX) - origin;
+            Vector2 y = transform(Vector2.UnitY) - origin;
+
+            if (x.X * y.Y - x.Y * y.X < 0)
+            {
+                foreach (var point in wiggles.Keys.ToArray())
+                    wiggles[point] = -wiggles[point];
+            }
 
             if (scale != 1)
             {
@@ -231,17 +274,26 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             var stops = getDensityStops(length);
 
+            // the part's first circle always wiggles to the same side, so the wiggle flips if that circle didn't in this stream.
+            double wiggleSide = (offset + first) % 2 == 0 ? 1 : -1;
+
             foreach (var (point, distance) in part.GetDensityAnchors())
             {
                 double originalDistance = from + distance;
 
                 // same offset as in generateUntrimmed, for cuts at a circle which lies on an anchor.
-                part.densities[point] = Math.Clamp(Math.Round(densityAt(stops, originalDistance + 0.01), 2), MIN_DENSITY, MAX_DENSITY);
+                part.densities[point] = Math.Clamp(Math.Round(valueAt(stops, originalDistance + 0.01, s => s.Density), 2), MIN_DENSITY, MAX_DENSITY);
+                part.wiggles[point] = Math.Round(valueAt(stops, originalDistance + 0.01, s => s.Wiggle), 2) * wiggleSide;
 
                 // an anchor inside an accelerating segment keeps accelerating towards the original segment's end.
                 int segment = stops.FindLastIndex(s => s.Distance <= originalDistance + 0.01);
+
                 if (segment >= 0 && segment < stops.Count - 1 && stops[segment].Accelerates)
+                {
                     part.accelerating.Add(point);
+                    // shortcut: a curve cut in the middle keeps its shape from the cut on, so the circles of the part move slightly; exact would need a curve offset per section.
+                    part.SetCurve(point, stops[segment].Curve);
+                }
             }
 
             return part;
@@ -298,7 +350,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             // the small offset keeps a circle which lands on an anchor from using the previous segment's density due to floating point inaccuracies.
             while (distances.Count < MAX_CIRCLES)
             {
-                double? next = nextDistance(distances[^1], baseSpacing * densityAt(stops, distances[^1] + 0.01), length, anchors);
+                double? next = nextDistance(distances[^1], baseSpacing * valueAt(stops, distances[^1] + 0.01, s => s.Density), length, anchors);
 
                 if (next == null)
                     break;
@@ -313,7 +365,22 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 if (result.Count > 0)
                     time = NextCircleTime(controlPointInfo, time);
 
-                result.Add((time, Path.Position + Path.Path.PositionAt(length > 0 ? Math.Min(1, distance / length) : 0)));
+                double progress = length > 0 ? Math.Min(1, distance / length) : 0;
+                Vector2 position = Path.Position + Path.Path.PositionAt(progress);
+
+                // wiggle only moves circles sideways, so the spacing along the path (and with it the speed) stays as the densities define it.
+                double wiggle = valueAt(stops, distance + 0.01, s => s.Wiggle);
+
+                if (wiggle != 0 && length > 0)
+                {
+                    double amplitude = baseSpacing * valueAt(stops, distance + 0.01, s => s.Density) * wiggle * 2 * (result.Count % 2 == 0 ? 1 : -1);
+                    Vector2 direction = Path.Path.PositionAt(Math.Min(1, progress + 0.001)) - Path.Path.PositionAt(Math.Max(0, progress - 0.001));
+
+                    if (direction.LengthSquared > 0)
+                        position += direction.Normalized().PerpendicularLeft * (float)amplitude;
+                }
+
+                result.Add((time, position));
             }
 
             return result;
@@ -422,38 +489,45 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             return result;
         }
 
-        private List<(double Distance, double Density, bool Accelerates)> getDensityStops(double length)
-            => GetDensityAnchors().Select(a => (Math.Min(a.Distance, length), GetDensity(a.Point), GetAccelerates(a.Point))).ToList();
+        private readonly record struct DensityStop(double Distance, double Density, bool Accelerates, double Curve, double Wiggle);
 
-        private static double densityAt(List<(double Distance, double Density, bool Accelerates)> stops, double distance)
+        private List<DensityStop> getDensityStops(double length)
+            => GetDensityAnchors().Select(a => new DensityStop(Math.Min(a.Distance, length), GetDensity(a.Point), GetAccelerates(a.Point), GetCurve(a.Point), GetWiggle(a.Point))).ToList();
+
+        /// <summary>
+        /// The density or wiggle (as picked by <paramref name="value"/>) at <paramref name="distance"/> along the path.
+        /// </summary>
+        private static double valueAt(List<DensityStop> stops, double distance, Func<DensityStop, double> value)
         {
             if (stops.Count == 0)
-                return 1;
+                return value(new DensityStop(0, 1, false, 0, 0));
 
             if (distance <= stops[0].Distance)
-                return stops[0].Density;
+                return value(stops[0]);
 
             for (int i = 1; i < stops.Count; i++)
             {
                 if (distance >= stops[i].Distance && i < stops.Count - 1)
                     continue;
 
-                var (fromDistance, fromDensity, accelerates) = stops[i - 1];
-                var (toDistance, toDensity, _) = stops[i];
+                var from = stops[i - 1];
+                var to = stops[i];
 
-                // segments keep the density of the anchor which starts them, unless they accelerate towards the next one.
-                if (!accelerates)
-                    return fromDensity;
+                // segments keep the values of the anchor which starts them, unless they accelerate towards the next one.
+                if (!from.Accelerates)
+                    return value(from);
 
-                if (toDistance - fromDistance <= 0)
-                    return toDensity;
+                if (to.Distance - from.Distance <= 0)
+                    return value(to);
 
-                distance = Math.Min(distance, toDistance);
+                double t = (Math.Min(distance, to.Distance) - from.Distance) / (to.Distance - from.Distance);
+                double exponent = 1 + Math.Abs(from.Curve) * 2;
+                t = from.Curve >= 0 ? Math.Pow(t, exponent) : 1 - Math.Pow(1 - t, exponent);
 
-                return fromDensity + (toDensity - fromDensity) * (distance - fromDistance) / (toDistance - fromDistance);
+                return value(from) + (value(to) - value(from)) * t;
             }
 
-            return stops[^1].Density;
+            return value(stops[^1]);
         }
 
         #region Serialisation
@@ -462,7 +536,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
         /// Serialises the stream to a line of the <c>[SlopStreams]</c> section.
         /// Format: <c>x,y,startTime,divisor,points,densities,version</c>, where <c>points</c> are <c>type:x:y</c> relative to the start position, separated by <c>|</c>,
         /// and <c>densities</c> are the densities of the respective points, separated by <c>|</c> and empty for points without a density.
-        /// A density followed by <c>~</c> accelerates towards the next one.
+        /// A density followed by <c>~</c> accelerates towards the next one, optionally followed by its curve, and then optionally by <c>w</c> and the wiggle.
         /// Optionally followed by <c>,trimStart,trimEnd</c> and <c>,S</c> if the last position is taken by an <see cref="EndSlider"/>.
         /// Lines without a version (written before segments had constant densities) accelerate between all anchors.
         /// </summary>
@@ -471,7 +545,7 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             var points = Path.Path.ControlPoints;
 
             string pointsString = string.Join('|', points.Select(p => $"{serialiseType(p.Type)}:{format(p.Position.X)}:{format(p.Position.Y)}"));
-            string densitiesString = string.Join('|', points.Select(p => HasDensity(p) ? format(GetDensity(p)) + (GetAccelerates(p) ? "~" : string.Empty) : string.Empty));
+            string densitiesString = string.Join('|', points.Select(p => HasDensity(p) ? serialiseDensity(p) : string.Empty));
 
             string line = string.Join(',', format(Path.Position.X), format(Path.Position.Y), format(Path.StartTime), BeatDivisor.ToString(CultureInfo.InvariantCulture), pointsString, densitiesString, format_version);
 
@@ -482,6 +556,19 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 line += ",S";
 
             return line;
+        }
+
+        private string serialiseDensity(PathControlPoint point)
+        {
+            string result = format(GetDensity(point));
+
+            if (GetAccelerates(point))
+                result += "~" + (GetCurve(point) != 0 ? format(GetCurve(point)) : string.Empty);
+
+            if (wiggles.TryGetValue(point, out double wiggle))
+                result += "w" + format(wiggle);
+
+            return result;
         }
 
         /// <summary>
@@ -530,11 +617,18 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
                     if (i < pointDensities.Length && pointDensities[i].Length > 0)
                     {
-                        string density = pointDensities[i];
-                        bool accelerates = legacy || density.EndsWith('~');
+                        string[] wiggleParts = pointDensities[i].Split('w');
+                        string[] curveParts = wiggleParts[0].Split('~');
 
-                        stream.SetDensity(point, double.Parse(density.TrimEnd('~'), CultureInfo.InvariantCulture));
-                        stream.SetAccelerates(point, accelerates);
+                        stream.SetDensity(point, double.Parse(curveParts[0], CultureInfo.InvariantCulture));
+                        stream.SetAccelerates(point, legacy || curveParts.Length > 1);
+
+                        if (curveParts.Length > 1 && curveParts[1].Length > 0)
+                            stream.SetCurve(point, double.Parse(curveParts[1], CultureInfo.InvariantCulture));
+
+                        // stored directly, as the anchors before this one still inherit their wiggles from their own predecessors.
+                        if (wiggleParts.Length > 1)
+                            stream.wiggles[point] = Math.Clamp(double.Parse(wiggleParts[1], CultureInfo.InvariantCulture), -1, 1);
                     }
                 }
 

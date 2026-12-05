@@ -177,6 +177,73 @@ namespace osu.Game.Rulesets.Osu.Tests.Slop
             }
         }
 
+        [Test]
+        public void TestWiggleOnlyMovesCirclesSideways()
+        {
+            var stream = createTwoSegmentStream();
+            var points = stream.Path.Path.ControlPoints;
+            float[] xs = layout(stream);
+
+            stream.SetWiggle(points[0], 0.5);
+            stream.SetWiggle(points[1], 0.5);
+
+            var positions = stream.Generate(new ControlPointInfo(), 1).Select(c => c.Position).ToArray();
+
+            Assert.That(positions.Select(p => p.X), Is.EqualTo(xs).Within(0.01f));
+            // the wiggle scales with the doubled spacing of the second section, and the sides keep alternating across the anchor.
+            Assert.That(positions.Select(p => Math.Abs(p.Y)), Is.EqualTo(xs.Select(x => x < 199.99f ? 25f : 50f)).Within(0.01f));
+            Assert.That(positions.Zip(positions.Skip(1), (a, b) => Math.Sign(a.Y) * Math.Sign(b.Y)), Is.All.EqualTo(-1));
+        }
+
+        [Test]
+        public void TestCurveAndWiggleRoundTrip()
+        {
+            var stream = createTwoSegmentStream();
+            var points = stream.Path.Path.ControlPoints;
+            stream.SetAccelerates(points[0], true);
+            stream.SetCurve(points[0], -0.5);
+            stream.SetWiggle(points[1], 0.25);
+
+            var parsed = EditorStream.Parse(stream.Serialise())!;
+            var parsedPoints = parsed.Path.Path.ControlPoints;
+
+            Assert.That(parsed.GetCurve(parsedPoints[0]), Is.EqualTo(-0.5));
+            Assert.That(parsed.GetWiggle(parsedPoints[0]), Is.EqualTo(0));
+            Assert.That(parsed.GetWiggle(parsedPoints[1]), Is.EqualTo(0.25));
+            Assert.That(parsed.Generate(new ControlPointInfo(), 1), Is.EqualTo(stream.Generate(new ControlPointInfo(), 1)));
+        }
+
+        [Test]
+        public void TestPositiveCurveChangesLate()
+        {
+            var linear = createTwoSegmentStream();
+            var curved = createTwoSegmentStream();
+
+            foreach (var s in new[] { linear, curved })
+            {
+                s.SetDensity(s.Path.Path.ControlPoints[1], 4);
+                s.SetAccelerates(s.Path.Path.ControlPoints[0], true);
+            }
+
+            curved.SetCurve(curved.Path.Path.ControlPoints[0], 1);
+
+            // spacing grows slower at first, so more circles fit before the middle anchor.
+            Assert.That(layout(curved).Count(x => x < 200), Is.GreaterThan(layout(linear).Count(x => x < 200)));
+        }
+
+        [Test]
+        public void TestWiggledPartsKeepTheirCircles()
+        {
+            var stream = createTwoSegmentStream();
+            stream.SetWiggle(stream.Path.Path.ControlPoints[0], 0.3);
+
+            var full = stream.Generate(new ControlPointInfo(), 1);
+            var part = stream.CreatePart(3, full.Count - 1, new ControlPointInfo(), 1)!;
+            var actual = part.Generate(new ControlPointInfo(), 1).Select(c => c.Position).ToArray();
+
+            Assert.That(actual, Is.EqualTo(full.GetRange(3, full.Count - 3).Select(c => c.Position)).Using<Vector2>((a, b) => Vector2.Distance(a, b) < 0.05f));
+        }
+
         private static EditorStream createTwoSegmentStream()
         {
             var stream = new EditorStream { BeatDivisor = 4 };

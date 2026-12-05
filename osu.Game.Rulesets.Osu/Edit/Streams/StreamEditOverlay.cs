@@ -368,12 +368,12 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             public void UpdateText()
             {
-                text.Text = $"{formatDensity(stream.GetDensity(ControlPoint))}x";
+                double wiggle = stream.GetWiggle(ControlPoint);
+                text.Text = $"{formatDensity(stream.GetDensity(ControlPoint))}x" + (wiggle != 0 ? $" · w{formatDensity(wiggle)}" : string.Empty);
 
                 bool accelerates = stream.GetNextDensityAnchor(ControlPoint) != null && stream.GetAccelerates(ControlPoint);
 
-                accelerationIcon.Alpha = accelerates ? 1 : 0;
-                // the hidden icon takes no space, so that the label stays centred below the anchor.
+                accelerationIcon.Alpha = accelerates ? 1 : 0;                // the hidden icon takes no space, so that the label stays centred below the anchor.
                 accelerationIcon.BypassAutoSizeAxes = accelerates ? Axes.None : Axes.Both;
             }
 
@@ -387,9 +387,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                         return "Density the previous section gradually changes to. Scroll to adjust (hold shift for finer steps), click to edit.";
 
                     if (stream.GetAccelerates(ControlPoint))
-                        return $"Density of this section, gradually changing to {formatDensity(stream.GetDensity(next))}x at the next anchor. Scroll to adjust (hold shift for finer steps), click to edit.";
+                        return $"Density of this section, gradually changing to {formatDensity(stream.GetDensity(next))}x at the next anchor{describeCurve(stream.GetCurve(ControlPoint))}. Scroll to adjust (hold shift for finer steps), click to edit wiggle and curve.";
 
-                    return "Density of this section, kept until the next anchor. Scroll to adjust (hold shift for finer steps), click to edit.";
+                    return "Density of this section, kept until the next anchor. Scroll to adjust (hold shift for finer steps), click to edit wiggle.";
                 }
             }
 
@@ -441,6 +441,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
         private static string formatDensity(double density) => density.ToString("0.0#", CultureInfo.InvariantCulture);
 
+        private static string describeCurve(double curve) => curve > 0 ? ", mostly towards its end" : curve < 0 ? ", mostly right after this anchor" : string.Empty;
+
         private partial class DensityPopover : OsuPopover
         {
             private readonly EditorStream stream;
@@ -455,10 +457,27 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
 
             private readonly BindableBool accelerates = new BindableBool();
 
+            private readonly BindableDouble curve = new BindableDouble
+            {
+                MinValue = -1,
+                MaxValue = 1,
+                Precision = 0.01,
+            };
+
+            private readonly BindableDouble wiggle = new BindableDouble
+            {
+                MinValue = -1,
+                MaxValue = 1,
+                Precision = 0.01,
+            };
+
             private readonly EditorStreamManager streamManager;
             private readonly IEditorChangeHandler? changeHandler;
 
             private OsuSpriteText valueText = null!;
+            private OsuSpriteText curveText = null!;
+            private OsuSpriteText wiggleText = null!;
+            private Drawable curveRow = null!;
             private OsuTextFlowContainer explanationText = null!;
 
             private PathControlPoint? nextAnchor;
@@ -478,6 +497,8 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
             {
                 density.Value = stream.GetDensity(controlPoint);
                 accelerates.Value = stream.GetAccelerates(controlPoint);
+                curve.Value = stream.GetCurve(controlPoint);
+                wiggle.Value = stream.GetWiggle(controlPoint);
 
                 nextAnchor = stream.GetNextDensityAnchor(controlPoint);
 
@@ -494,51 +515,25 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                             Text = "Density",
                             Font = OsuFont.Default.With(size: 14, weight: FontWeight.SemiBold),
                         },
-                        new GridContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            ColumnDimensions = new[]
-                            {
-                                new Dimension(),
-                                new Dimension(GridSizeMode.Absolute, 44),
-                                new Dimension(GridSizeMode.AutoSize),
-                            },
-                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                            Content = new[]
-                            {
-                                new Drawable[]
-                                {
-                                    new RoundedSliderBar<double>
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        RelativeSizeAxes = Axes.X,
-                                        Padding = new MarginPadding { Right = 8 },
-                                        Current = density,
-                                        KeyboardStep = 0.1f,
-                                    },
-                                    valueText = new OsuSpriteText
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Font = OsuFont.Default.With(size: 14),
-                                    },
-                                    new RevertToDefaultButton<double>
-                                    {
-                                        Anchor = Anchor.CentreRight,
-                                        Origin = Anchor.CentreRight,
-                                        Current = density,
-                                    },
-                                },
-                            },
-                        },
+                        createSliderRow(density, valueText = createValueText()),
                         new OsuCheckbox
                         {
-                            LabelText = "Gradually change to the next anchor's density",
+                            LabelText = "Gradually change to the next anchor's values",
                             Current = accelerates,
                             // the last anchor has no next anchor to change towards.
                             Alpha = nextAnchor == null ? 0 : 1,
+                        },
+                        curveRow = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(4),
+                            Children = new Drawable[]
+                            {
+                                createHeading("Curve"),
+                                createSliderRow(curve, curveText = createValueText()),
+                            },
                         },
                         explanationText = new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 12))
                         {
@@ -546,9 +541,59 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                             AutoSizeAxes = Axes.Y,
                             Colour = colours.Gray9,
                         },
+                        createHeading("Wiggle"),
+                        createSliderRow(wiggle, wiggleText = createValueText()),
                     },
                 };
             }
+
+            private static OsuSpriteText createHeading(string text) => new OsuSpriteText
+            {
+                Text = text,
+                Font = OsuFont.Default.With(size: 14, weight: FontWeight.SemiBold),
+            };
+
+            private static OsuSpriteText createValueText() => new OsuSpriteText
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Font = OsuFont.Default.With(size: 14),
+            };
+
+            private static GridContainer createSliderRow(BindableDouble current, OsuSpriteText valueText) => new GridContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                ColumnDimensions = new[]
+                {
+                    new Dimension(),
+                    new Dimension(GridSizeMode.Absolute, 44),
+                    new Dimension(GridSizeMode.AutoSize),
+                },
+                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                Content = new[]
+                {
+                    new Drawable[]
+                    {
+                        new RoundedSliderBar<double>
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Padding = new MarginPadding { Right = 8 },
+                            Current = current,
+                            KeyboardStep = 0.1f,
+                        },
+                        valueText,
+                        new RevertToDefaultButton<double>
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            Current = current,
+                        },
+                    },
+                },
+            };
 
             protected override void LoadComplete()
             {
@@ -570,7 +615,31 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 {
                     stream.SetAccelerates(controlPoint, a.NewValue);
                     streamManager.Invalidate(stream);
+                    curveRow.Alpha = a.NewValue && nextAnchor != null ? 1 : 0;
                     updateExplanation();
+                }, true);
+
+                curve.BindValueChanged(c =>
+                {
+                    curveText.Text = c.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
+
+                    if (c.NewValue == stream.GetCurve(controlPoint))
+                        return;
+
+                    stream.SetCurve(controlPoint, c.NewValue);
+                    streamManager.Invalidate(stream);
+                    updateExplanation();
+                }, true);
+
+                wiggle.BindValueChanged(w =>
+                {
+                    wiggleText.Text = w.NewValue.ToString("0.00", CultureInfo.InvariantCulture);
+
+                    if (w.NewValue == stream.GetWiggle(controlPoint))
+                        return;
+
+                    stream.SetWiggle(controlPoint, w.NewValue);
+                    streamManager.Invalidate(stream);
                 }, true);
             }
 
@@ -579,9 +648,9 @@ namespace osu.Game.Rulesets.Osu.Edit.Streams
                 string current = formatDensity(stream.GetDensity(controlPoint));
 
                 if (nextAnchor == null)
-                    explanationText.Text = "The section before this anchor only uses this density while it gradually changes towards it.";
+                    explanationText.Text = "The section before this anchor only uses this density and wiggle while it gradually changes towards them.";
                 else if (accelerates.Value)
-                    explanationText.Text = $"The circle spacing changes smoothly from {current}x here to {formatDensity(stream.GetDensity(nextAnchor))}x at the next anchor.";
+                    explanationText.Text = $"The circle spacing and wiggle change smoothly from {current}x here to {formatDensity(stream.GetDensity(nextAnchor))}x at the next anchor{describeCurve(curve.Value)}.";
                 else
                     explanationText.Text = $"All circles until the next anchor are evenly spaced at {current}x.";
             }
