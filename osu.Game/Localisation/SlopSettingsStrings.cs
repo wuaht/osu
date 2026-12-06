@@ -1042,6 +1042,16 @@ namespace osu.Game.Localisation
         public static LocalisableString SmootherCursorTrailDescription => new TranslatableString(getKey(@"smoother_cursor_trail_description"), @"Halves the required movement to make new trail points.");
 
         /// <summary>
+        /// "Letterbox storyboard videos"
+        /// </summary>
+        public static LocalisableString LetterboxStoryboardVideos => new TranslatableString(getKey(@"letterbox_storyboard_videos"), @"Letterbox storyboard videos");
+
+        /// <summary>
+        /// "Shows beatmap videos in full with black bars instead of cropping them to fill the screen, like stable."
+        /// </summary>
+        public static LocalisableString LetterboxStoryboardVideosDescription => new TranslatableString(getKey(@"letterbox_storyboard_videos_description"), @"Shows beatmap videos in full with black bars instead of cropping them to fill the screen, like stable.");
+
+        /// <summary>
         /// "Mania judgement counter"
         /// </summary>
         public static LocalisableString ManiaJudgementCounter => new TranslatableString(getKey(@"mania_judgement_counter"), @"Mania judgement counter");

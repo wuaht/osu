@@ -5,11 +5,13 @@ using System;
 using System.IO;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.Video;
 using osu.Framework.Utils;
+using osu.Game.Configuration;
 using osuTK;
 
 namespace osu.Game.Storyboards.Drawables
@@ -19,6 +21,8 @@ namespace osu.Game.Storyboards.Drawables
         public readonly StoryboardVideo Video;
 
         private DrawableVideo? drawableVideo;
+
+        private readonly Bindable<bool> letterbox = new Bindable<bool>();
 
         public override bool RemoveWhenNotAlive => false;
 
@@ -40,8 +44,10 @@ namespace osu.Game.Storyboards.Drawables
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(TextureStore textureStore, StoryboardTriggerController triggerController)
+        private void load(TextureStore textureStore, StoryboardTriggerController triggerController, OsuConfigManager? config)
         {
+            config?.BindWith(OsuSetting.SlopLetterboxStoryboardVideos, letterbox);
+
             var stream = textureStore.GetStream(Video.Path);
 
             if (stream == null)
@@ -64,6 +70,8 @@ namespace osu.Game.Storyboards.Drawables
             base.LoadComplete();
 
             if (drawableVideo == null) return;
+
+            letterbox.BindValueChanged(l => drawableVideo.FillMode = l.NewValue ? FillMode.Fit : FillMode.Fill, true);
 
             using (drawableVideo.BeginAbsoluteSequence(Video.StartTime))
             {
