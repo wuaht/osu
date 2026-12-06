@@ -421,6 +421,8 @@ namespace osu.Game.Screens.Select
                         legacyFilterDisplay.PlayButton.HoverLogo.CreateProxy(),
                         // above the filter controls, so that a click outside the open menu only closes it.
                         legacyModeMenu,
+                        // the typed query stays readable above everything.
+                        legacyFilterDisplay.QueryText.CreateProxy(),
                     },
                 },
                 modSpeedHotkeyHandler = new ModSpeedHotkeyHandler()

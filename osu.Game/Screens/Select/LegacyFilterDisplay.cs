@@ -119,6 +119,11 @@ namespace osu.Game.Screens.Select
         public readonly Drawable SearchLabel;
 
         /// <summary>
+        /// The typed query, shown through a proxy above everything else in song select, including the skinnable layer.
+        /// </summary>
+        public Drawable QueryText => queryText;
+
+        /// <summary>
         /// stable's play button. Its beating logo is shown through a proxy below the skinnable layer, so the skinned interface covers it.
         /// </summary>
         public readonly LegacyPlayButton PlayButton;
