@@ -51,7 +51,7 @@ namespace osu.Game.Screens.Select
 
         private readonly Bindable<string> query = new Bindable<string>(string.Empty);
 
-        private OsuSpriteText queryText = null!;
+        private readonly OsuSpriteText queryText;
         private OsuSpriteText statusText = null!;
         private readonly LegacyInfoCard infoCard;
         private LegacyWebButton webButton = null!;
@@ -169,6 +169,13 @@ namespace osu.Game.Screens.Select
                 Colour = new Color4(173, 255, 47, 255),
                 Shadow = true,
             };
+            // created here so song select can proxy it before load.
+            queryText = new TruncatingSpriteText
+            {
+                MaxWidth = 174 * scale,
+                Font = font(13, FontWeight.Bold),
+                Shadow = true,
+            };
             // keeps updating so it can follow the filter control's visibility.
             AlwaysPresent = true;
         }
@@ -264,12 +271,7 @@ namespace osu.Game.Screens.Select
                     Children = new Drawable[]
                     {
                         SearchLabel,
-                        queryText = new TruncatingSpriteText
-                        {
-                            MaxWidth = 174 * scale,
-                            Font = font(13, FontWeight.Bold),
-                            Shadow = true,
-                        },
+                        queryText,
                     }
                 },
                 statusText = new OsuSpriteText
