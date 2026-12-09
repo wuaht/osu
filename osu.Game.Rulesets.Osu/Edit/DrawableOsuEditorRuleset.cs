@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -10,6 +11,8 @@ using osu.Framework.Graphics;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Osu.UI.Cursor;
 using osu.Game.Rulesets.UI;
@@ -87,17 +90,31 @@ namespace osu.Game.Rulesets.Osu.Edit
             [Resolved]
             private EditorClock editorClock { get; set; } = null!;
 
+            [Resolved]
+            private EditorBeatmap editorBeatmap { get; set; } = null!;
+
             private EditorCursorSkinSource? cursorSkinSource;
 
             private Bindable<bool> speedColour = null!;
 
             /// <summary>
-            /// Speeds in osu!px per ms of beatmap time, at which the trail is fully green and fully red.
+            /// The speed in osu!px per ms of beatmap time at which the trail is fully red: the fastest jump of the beatmap.
             /// Measured against the editor clock, so that the playback rate does not change the colours.
             /// </summary>
-            private const double slow_speed = 0.2;
+            private double fastSpeed = default_fast_speed;
 
-            private const double fast_speed = 1.5;
+            private const double default_fast_speed = 1.5;
+
+            /// <summary>
+            /// The fraction of <see cref="fastSpeed"/> below which the trail is fully green.
+            /// </summary>
+            private const double slow_speed_fraction = 0.15;
+
+            /// <summary>
+            /// The shortest gap between objects which counts towards <see cref="fastSpeed"/>.
+            /// </summary>
+            // shortcut: overlapping objects (e.g. 2B) would otherwise make a near-zero gap the fastest jump; raise if 1/4 streams above 300 BPM should count fully.
+            private const double min_jump_gap = 50;
 
             private Vector2? lastPosition;
             private double lastTime;
@@ -111,9 +128,43 @@ namespace osu.Game.Rulesets.Osu.Edit
 
             protected override Colour4? TrailPartColour => speedColour.Value ? speedToColour(smoothedSpeed) : null;
 
-            private static Colour4 speedToColour(double speed)
+            protected override void LoadComplete()
             {
-                float progress = (float)Math.Clamp((speed - slow_speed) / (fast_speed - slow_speed), 0, 1);
+                base.LoadComplete();
+
+                editorBeatmap.BeatmapReprocessed += updateFastSpeed;
+                updateFastSpeed();
+            }
+
+            private void updateFastSpeed()
+            {
+                double max = 0;
+                OsuHitObject? previous = null;
+
+                foreach (var hitObject in editorBeatmap.HitObjects.OfType<OsuHitObject>())
+                {
+                    if (hitObject is Spinner)
+                    {
+                        previous = null;
+                        continue;
+                    }
+
+                    if (previous != null)
+                    {
+                        double gap = Math.Max(min_jump_gap, hitObject.StartTime - previous.GetEndTime());
+                        max = Math.Max(max, Vector2.Distance(hitObject.StackedPosition, previous.StackedEndPosition) / gap);
+                    }
+
+                    previous = hitObject;
+                }
+
+                fastSpeed = max > 0 ? max : default_fast_speed;
+            }
+
+            private Colour4 speedToColour(double speed)
+            {
+                double slowSpeed = fastSpeed * slow_speed_fraction;
+                float progress = (float)Math.Clamp((speed - slowSpeed) / (fastSpeed - slowSpeed), 0, 1);
 
                 // hue 1/3 is green, 0 is red; yellow sits in between.
                 return Colour4.FromHSV((1 - progress) / 3f, 1, 1);
@@ -162,6 +213,9 @@ namespace osu.Game.Rulesets.Osu.Edit
             {
                 base.Dispose(isDisposing);
                 cursorSkinSource?.Dispose();
+
+                if (editorBeatmap.IsNotNull())
+                    editorBeatmap.BeatmapReprocessed -= updateFastSpeed;
             }
 
             protected override void UpdateAfterChildren()
