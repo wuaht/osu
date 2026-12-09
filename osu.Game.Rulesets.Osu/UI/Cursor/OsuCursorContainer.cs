@@ -183,6 +183,18 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             sdfTrail.ClearParts();
         }
 
+        /// <summary>
+        /// Stops or resumes the fading of all cursor trails.
+        /// </summary>
+        public void SetTrailFadeFrozen(bool frozen)
+        {
+            if (cursorTrail.Drawable is CursorTrail skinTrail)
+                skinTrail.FreezeFade = frozen;
+
+            argonCursorTrail.FreezeFade = frozen;
+            sdfTrail.FreezeFade = frozen;
+        }
+
         private int downCount;
 
         private void updateExpandedState()

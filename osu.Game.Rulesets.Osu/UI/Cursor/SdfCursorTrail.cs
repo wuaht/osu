@@ -45,6 +45,11 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// </summary>
         public bool WhiteBlend { get; set; }
 
+        /// <summary>
+        /// Whether the trail stops fading, so that it stays visible as it is.
+        /// </summary>
+        public bool FreezeFade { get; set; }
+
         public Vector2 CursorScale { get; set; } = Vector2.One;
 
         /// <summary>
@@ -121,7 +126,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             base.Update();
 
             // a position is added every frame, so that the trail stays visible below a still cursor.
-            if (FollowMouse && !addedThisFrame && mousePosition != null)
+            // not while frozen, as those parts would push the frozen trail out of the buffer.
+            if (FollowMouse && !FreezeFade && !addedThisFrame && mousePosition != null)
                 addQueue.Enqueue(mousePosition.Value);
 
             addedThisFrame = false;
@@ -131,6 +137,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             while (addQueue.Count > 0)
                 add(addQueue.Dequeue(), colour);
+
+            if (FreezeFade)
+                timeOffset += Time.Elapsed;
 
             fadeClock = (float)((Time.Current - timeOffset) / fade_duration);
 

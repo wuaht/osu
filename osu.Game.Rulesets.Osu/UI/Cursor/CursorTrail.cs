@@ -164,11 +164,19 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         public override bool IsPresent => true;
 
+        /// <summary>
+        /// Whether the trail stops fading, so that it stays visible as it is.
+        /// </summary>
+        public bool FreezeFade { get; set; }
+
         protected override void Update()
         {
             base.Update();
 
             Invalidate(Invalidation.DrawNode);
+
+            if (FreezeFade)
+                timeOffset += Time.Elapsed;
 
             const int fade_clock_reset_threshold = 1000000;
 

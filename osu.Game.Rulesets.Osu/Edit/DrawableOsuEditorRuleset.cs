@@ -95,9 +95,9 @@ namespace osu.Game.Rulesets.Osu.Edit
             /// Speeds in osu!px per ms of beatmap time, at which the trail is fully green and fully red.
             /// Measured against the editor clock, so that the playback rate does not change the colours.
             /// </summary>
-            private const double slow_speed = 0.4;
+            private const double slow_speed = 0.2;
 
-            private const double fast_speed = 2.5;
+            private const double fast_speed = 1.5;
 
             private Vector2? lastPosition;
             private double lastTime;
@@ -168,8 +168,14 @@ namespace osu.Game.Rulesets.Osu.Edit
             {
                 base.UpdateAfterChildren();
 
+                // with speed colours, the trail stays while paused, so that the spacing can be looked at.
+                bool keepWhilePaused = speedColour.Value;
+                bool stopped = !editorClock.IsRunning;
+
+                SetTrailFadeFrozen(keepWhilePaused && stopped);
+
                 // seeking moves the cursor across the playfield instantly, which would leave long trails behind.
-                if (editorClock.SeekingOrStopped.Value)
+                if (keepWhilePaused ? editorClock.IsSeeking : editorClock.SeekingOrStopped.Value)
                     ClearTrails();
             }
         }
