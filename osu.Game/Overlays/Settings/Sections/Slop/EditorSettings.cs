@@ -59,6 +59,8 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
 
         private SettingsItemV2 cursorEngineItem = null!;
 
+        private SettingsItemV2 trailSpeedColourItem = null!;
+
         private SettingsItemV2 accentHueItem = null!;
 
         private IDisposable? realmSubscription;
@@ -196,6 +198,12 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
                     HintText = SlopSettingsStrings.EditorAutoplayEngineDescription,
                     Current = config.GetBindable<SlopAutoplayEngine>(OsuSetting.SlopEditorAutoplayEngine),
                 }),
+                trailSpeedColourItem = new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = SlopSettingsStrings.EditorAutoplayTrailSpeedColour,
+                    HintText = SlopSettingsStrings.EditorAutoplayTrailSpeedColourDescription,
+                    Current = config.GetBindable<bool>(OsuSetting.SlopEditorAutoplayTrailSpeedColour),
+                }),
             };
         }
 
@@ -219,7 +227,7 @@ namespace osu.Game.Overlays.Settings.Sections.Slop
 
             customAccentColour.BindValueChanged(custom => accentHueItem.Alpha = custom.NewValue ? 1 : 0, true);
 
-            showAutoplayCursor.BindValueChanged(show => cursorSkinItem.Alpha = cursorEngineItem.Alpha = show.NewValue ? 1 : 0.5f, true);
+            showAutoplayCursor.BindValueChanged(show => cursorSkinItem.Alpha = cursorEngineItem.Alpha = trailSpeedColourItem.Alpha = show.NewValue ? 1 : 0.5f, true);
         }
 
         private void skinsChanged(IRealmCollection<SkinInfo> sender, ChangeSet? changes)

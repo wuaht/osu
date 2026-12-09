@@ -42,6 +42,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         public Vector2 NewPartScale { get; set; } = Vector2.One;
 
         /// <summary>
+        /// The colour of newly added trail parts, multiplied with <see cref="Drawable.Colour"/>.
+        /// Stored per part, so that colour changes leave a gradient along the trail.
+        /// </summary>
+        public Colour4 NewPartColour { get; set; } = Colour4.White;
+
+        /// <summary>
         /// The rotation (in degrees) to apply to trail parts when <see cref="AllowPartRotation"/> is <c>true</c>.
         /// </summary>
         public float PartRotation { get; set; }
@@ -255,6 +261,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             parts[currentIndex].Position = localSpacePosition;
             parts[currentIndex].Time = time + 1;
             parts[currentIndex].Scale = NewPartScale;
+            parts[currentIndex].Colour = NewPartColour.ToLinear();
             ++parts[currentIndex].InvalidationID;
 
             currentIndex = (currentIndex + 1) % max_sprites;
@@ -279,6 +286,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             public Vector2 Position;
             public float Time;
             public Vector2 Scale;
+            public Color4 Colour;
             public long InvalidationID;
         }
 
@@ -374,7 +382,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomLeft.Linear,
+                        Colour = multiply(DrawColourInfo.Colour.BottomLeft.Linear, part.Colour),
                         Time = part.Time
                     });
 
@@ -387,7 +395,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomRight.Linear,
+                        Colour = multiply(DrawColourInfo.Colour.BottomRight.Linear, part.Colour),
                         Time = part.Time
                     });
 
@@ -400,7 +408,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopRight.Linear,
+                        Colour = multiply(DrawColourInfo.Colour.TopRight.Linear, part.Colour),
                         Time = part.Time
                     });
 
@@ -413,7 +421,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopLeft.Linear,
+                        Colour = multiply(DrawColourInfo.Colour.TopLeft.Linear, part.Colour),
                         Time = part.Time
                     });
                 }
@@ -423,6 +431,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 vertexBatch.Draw();
                 shader.Unbind();
             }
+
+            private static Color4 multiply(Color4 a, Color4 b) => new Color4(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
 
             private static Vector2 rotateAround(Vector2 input, Vector2 origin, float sin, float cos)
             {

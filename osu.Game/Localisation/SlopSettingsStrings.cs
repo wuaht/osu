@@ -1362,6 +1362,17 @@ namespace osu.Game.Localisation
         public static LocalisableString EditorAutoplayEngineDescription => new TranslatableString(getKey(@"editor_autoplay_engine_description"), @"The autoplay engine which plays the map in the editor. Miku moves the cursor like a player would, cutting corners on sliders");
 
         /// <summary>
+        /// "Colour autoplay trail by speed"
+        /// </summary>
+        public static LocalisableString EditorAutoplayTrailSpeedColour => new TranslatableString(getKey(@"editor_autoplay_trail_speed_colour"), @"Colour autoplay trail by speed");
+
+        /// <summary>
+        /// "Colours the trail of the autoplay cursor from green to red the faster it moves, to make emphasis through spacing visible."
+        /// </summary>
+        public static LocalisableString EditorAutoplayTrailSpeedColourDescription => new TranslatableString(getKey(@"editor_autoplay_trail_speed_colour_description"),
+            @"Colours the trail of the autoplay cursor from green to red the faster it moves, to make emphasis through spacing visible.");
+
+        /// <summary>
         /// "Flash addition hitsounds"
         /// </summary>
         public static LocalisableString EditorFlashAdditions => new TranslatableString(getKey(@"editor_flash_additions"), @"Flash addition hitsounds");

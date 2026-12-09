@@ -204,6 +204,41 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             }
 
             updateColourEffects();
+            updateTrailPartColour();
+        }
+
+        /// <summary>
+        /// A colour which replaces the colour of new trail parts, or <c>null</c> to keep the default trail colour.
+        /// </summary>
+        protected virtual Colour4? TrailPartColour => null;
+
+        private bool trailPartColourApplied;
+
+        private void updateTrailPartColour()
+        {
+            Colour4? partColour = TrailPartColour;
+
+            if (partColour == null && !trailPartColourApplied)
+                return;
+
+            trailPartColourApplied = partColour != null;
+
+            // the part colour replaces the colour of the skin texture, like colour effects do.
+            bool monochrome = trailPartColourApplied || trailColourEffectApplied;
+
+            if (cursorTrail.Drawable is CursorTrail skinTrail)
+            {
+                skinTrail.NewPartColour = partColour ?? Colour4.White;
+                skinTrail.Monochrome = monochrome;
+            }
+
+            argonCursorTrail.NewPartColour = partColour ?? Colour4.White;
+            argonCursorTrail.Monochrome = monochrome;
+
+            if (partColour != null)
+                sdfTrail.PartColour = partColour.Value;
+            else if (!trailColourEffectApplied)
+                sdfTrail.PartColour = Colour4.White;
         }
 
         private void updateComboColourTimeline() => comboColourTimeline = ColourEffect.GetComboColourTimeline(skinSource, gameplayState?.Beatmap);
