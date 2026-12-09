@@ -441,7 +441,6 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.SlopEditorSnapSliderEndsToLaterTimingPoints, true);
             SetDefault(OsuSetting.SlopEditorAutoplayCursorSkin, string.Empty);
             SetDefault(OsuSetting.SlopEditorAutoplayEngine, SlopAutoplayEngine.Realistic);
-            SetDefault(OsuSetting.SlopEditorAutoplayTrailSpeedColour, false);
             SetDefault(OsuSetting.SlopEditorFlashAdditions, false);
             SetDefault(OsuSetting.SlopEditorTrueSliderEnds, false);
             SetDefault(OsuSetting.SlopEditorAnchorSnap, true);
@@ -1584,11 +1583,6 @@ namespace osu.Game.Configuration
         /// The autoplay engine used to generate the replay which drives gameplay in the editor.
         /// </summary>
         SlopEditorAutoplayEngine,
-
-        /// <summary>
-        /// Whether the trail of the editor autoplay cursor is coloured by the speed of the cursor, from green (slow) to red (fast).
-        /// </summary>
-        SlopEditorAutoplayTrailSpeedColour,
 
         /// <summary>
         /// Whether the whistle, finish and clap buttons flash in the editor whenever their addition is played.
