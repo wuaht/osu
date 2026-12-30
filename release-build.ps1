@@ -17,11 +17,14 @@
 # succeeded) and releases it from there. Running it on "slop" releases "slop" as it is (e.g. for a hotfix, which then has to be
 # merged into "slop-nightly" before the next stable release from it).
 #
-# Platforms (-Platforms, default: win):
+# The script runs on Windows (Windows PowerShell or PowerShell 7) and Linux (PowerShell 7, see scripts/run.sh).
+#
+# Platforms (-Platforms, default: win on Windows, win and linux on Linux):
 #   win    Velopack installer + updates (channel "win").
+#   linux  Velopack AppImage (x64) + updates (channel "linux").
 #   osx    Portable, unsigned zips for Apple Silicon (osx-arm64) and Intel (osx-x64), without auto-updates.
 #          Velopack can only pack (and sign / notarize) macOS packages on macOS.
-# Linux builds aren't released anymore (building them lags the whole PC), the README explains how to build one yourself.
+# Velopack can pack Windows and Linux packages on either system.
 # Android and iOS are not supported: iOS can only be built on a Mac (Xcode + Apple signing), and Android
 # requires the .NET Android workload, Android SDK / JDK and a signing keystore.
 #
@@ -29,17 +32,17 @@
 #   ./release-build.ps1                    # build and publish the next version (e.g. 2026.1008.0), on slop-nightly: bring it over to slop
 #   ./release-build.ps1 -Nightly           # build and publish the next nightly build (e.g. 2026.1008.1-nightly)
 #   ./release-build.ps1 -SkipUpload        # only build the installer locally (in .slop-release/), without releasing osu!fps
-#   ./release-build.ps1 -Platforms win,osx
+#   ./release-build.ps1 -Platforms win,linux,osx
 #   ./release-build.ps1 -Version 2026.1008.1
 #   ./release-build.ps1 -Force             # skip the checks for uncommitted / unpushed changes
 #   ./release-build.ps1 -OfficialSchemaVersion 52   # don't look up the realm schema version of the latest official release
 #
 # Requirements: .NET SDK, GitHub CLI (gh, logged in), the osu-framework / osu-resources checkouts next to this repository,
-# the osu-fps submodule, and push access to wuaht/osu-fps.
+# squashfs-tools (for the AppImage, only on Linux), the osu-fps submodule, and push access to wuaht/osu-fps.
 
 param(
     [string]$Version,
-    [string[]]$Platforms = @('win'),
+    [string[]]$Platforms,
     [switch]$SkipUpload,
     [switch]$Force,
     [switch]$Nightly,
@@ -60,6 +63,12 @@ $nightlyBranch = 'slop-nightly'
 # osu-framework and osu-resources have no nightly branch, both channels are built from this one.
 $libraryBranch = 'slop'
 
+# $IsWindows doesn't exist in Windows PowerShell.
+$onWindows = $PSVersionTable.PSEdition -ne 'Core' -or $IsWindows
+$hostPlatform = if ($onWindows) { 'win' } elseif ($IsMacOS) { 'osx' } else { 'linux' }
+
+if (-not $Platforms) { $Platforms = if ($onWindows) { @('win') } else { @('win', 'linux') } }
+
 $root = $PSScriptRoot
 $fpsDir = Join-Path $root 'osu-fps'
 $outputDir = Join-Path $root '.slop-release'
@@ -69,9 +78,17 @@ $releasesDir = Join-Path $outputDir 'releases'
 # Commands run at below normal priority, so that building and packing (which use every core) don't make the whole PC lag.
 # Windows passes a below normal priority class on to child processes, so this covers everything the command starts.
 # It's restored afterwards, so that the shell which ran this script isn't left at a lower priority.
+# On Linux, the priority can't be raised again without root, so there only the heavy commands are started with "nice" (see below).
 function Invoke-Checked([string]$description, [scriptblock]$command)
 {
     Write-Host "==> $description" -ForegroundColor Cyan
+
+    if (-not $onWindows)
+    {
+        & $command
+        if ($LASTEXITCODE -ne 0) { throw "$description failed (exit code $LASTEXITCODE)." }
+        return
+    }
 
     $process = [System.Diagnostics.Process]::GetCurrentProcess()
     $originalPriority = $process.PriorityClass
@@ -89,10 +106,25 @@ function Invoke-Checked([string]$description, [scriptblock]$command)
     if ($LASTEXITCODE -ne 0) { throw "$description failed (exit code $LASTEXITCODE)." }
 }
 
+if (-not $onWindows)
+{
+    # Global .NET tools (vpk) aren't in PATH by default.
+    $env:PATH += "$([System.IO.Path]::PathSeparator)$(Join-Path $HOME '.dotnet/tools')"
+
+    function dotnet { nice -n 10 dotnet @args }
+    function vpk { nice -n 10 vpk @args }
+}
+
 # Changes to IDE files don't affect the build.
 function Get-RelevantChanges([string]$path)
 {
-    git -C $path status --porcelain | Where-Object { $_ -notmatch '\.idea/' }
+    $changes = git -C $path status --porcelain | Where-Object { $_ -notmatch '\.idea/' }
+    if (-not $changes) { return }
+
+    # Files checked out on Windows have CRLF line endings, which git on Linux reports as modified.
+    if (-not $onWindows -and -not ($changes | Where-Object { $_ -notmatch '^ M ' }) -and -not (git -C $path diff --ignore-cr-at-eol -- . ':(exclude,glob)**/.idea/**')) { return }
+
+    $changes
 }
 
 function Assert-Pushed([string]$path, [string]$name, [string]$remoteBranch = $branch)
@@ -114,14 +146,18 @@ Set-Location $root
 
 # --- Checks ---
 
-# "-Platforms win,osx" arrives as a single string when the script is run with "powershell -File".
+# "-Platforms win,linux" arrives as a single string when the script is run with "powershell -File".
 $Platforms = @($Platforms | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 foreach ($platform in $Platforms)
 {
-    if ($platform -eq 'linux') { throw "Linux builds aren't released anymore, see the README on how to build one yourself." }
-    if ($platform -notin @('win', 'osx')) { throw "Unknown platform '$platform'. Supported platforms: win, osx." }
+    if ($platform -notin @('win', 'linux', 'osx')) { throw "Unknown platform '$platform'. Supported platforms: win, linux, osx." }
 }
 if ($Platforms.Count -eq 0) { throw 'No platforms given.' }
+
+if ($hostPlatform -eq 'linux' -and $Platforms -contains 'linux' -and -not (Get-Command mksquashfs -ErrorAction SilentlyContinue))
+{
+    throw "mksquashfs is required to build the AppImage. Install squashfs-tools first (e.g. 'sudo pacman -S squashfs-tools')."
+}
 
 # The branch which is released, and which therefore must be pushed.
 $branch = git rev-parse --abbrev-ref HEAD
@@ -156,7 +192,7 @@ if (-not (Test-Path (Join-Path $fpsDir 'osu.Game.Rulesets.Fposu'))) { throw "The
 if (-not $SkipUpload)
 {
     # cmd swallows the stderr output; in Windows PowerShell 5.1 a redirect would turn it into a terminating error under 'Stop'.
-    cmd /c "gh auth status >nul 2>&1"
+    if ($onWindows) { cmd /c "gh auth status >nul 2>&1" } else { gh auth status *> $null }
     if ($LASTEXITCODE -ne 0) { throw "The GitHub CLI is not logged in. Run 'gh auth login' first." }
 
     if (-not $Force)
@@ -328,6 +364,12 @@ foreach ($platform in $Platforms)
             Publish-Desktop 'win-x64' $platformPublishDir
         }
 
+        'linux'
+        {
+            $platformPublishDir = Join-Path $publishDir 'linux-x64'
+            Publish-Desktop 'linux-x64' $platformPublishDir
+        }
+
         'osx'
         {
             foreach ($runtime in @('osx-arm64', 'osx-x64'))
@@ -358,17 +400,29 @@ foreach ($platform in $Platforms)
         if ($LASTEXITCODE -ne 0) { Write-Host "No previous release found for $platform, skipping delta updates." -ForegroundColor Yellow }
     }
 
-    Invoke-Checked 'Pack (win)' {
-        vpk pack `
-            --packId $packId `
-            --packVersion $Version `
-            --packDir $platformPublishDir `
-            --mainExe 'osu!.exe' `
-            --packTitle $packTitle `
-            --packAuthors 'worte' `
-            --icon (Join-Path $root 'osu.Desktop/lazer.ico') `
-            --outputDir $releasesDir
+    $packArgs = @(
+        'pack',
+        '--packId', $packId,
+        '--packVersion', $Version,
+        '--packDir', $platformPublishDir,
+        '--packTitle', $packTitle,
+        '--packAuthors', 'worte',
+        '--outputDir', $releasesDir
+    )
+
+    if ($platform -eq 'win')
+    {
+        $packArgs += @('--mainExe', 'osu!.exe', '--icon', (Join-Path $root 'osu.Desktop/lazer.ico'))
     }
+    else
+    {
+        $packArgs += @('--mainExe', 'osu!', '--icon', (Join-Path $root 'assets/lazer.png'), '--categories', 'Game')
+    }
+
+    # The "[win]" / "[linux]" directive makes vpk pack for another system than the one it's running on.
+    if ($platform -ne $hostPlatform) { $packArgs = @("[$platform]") + $packArgs }
+
+    Invoke-Checked "Pack ($platform)" { vpk @packArgs }
 }
 
 if ($SkipUpload)
@@ -437,7 +491,7 @@ if ($previousTag)
 }
 else
 {
-    Set-Content -Path $notesFile -Encoding utf8 -Value 'First release of slop!. Run slop-win-Setup.exe to install on Windows.'
+    Set-Content -Path $notesFile -Encoding utf8 -Value 'First release of slop!. Run slop-win-Setup.exe to install on Windows, or slop.AppImage on Linux.'
 }
 
 Invoke-Checked 'Set release notes' { gh release edit $Version --repo $repoName --notes-file $notesFile }

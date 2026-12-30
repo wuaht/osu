@@ -51,11 +51,11 @@ git clone -b slop https://github.com/wuaht/osu-framework ../osu-framework
 git clone -b slop https://github.com/wuaht/osu-resources ../osu-resources
 ```
 
-For macOS there are untested, unsigned portable builds (`slop-osx-arm64-portable.zip` for Apple Silicon, `slop-osx-x64-portable.zip` for Intel) without auto-updates; after extracting, run `xattr -cr slop` once, then start `slop/osu!`. Releases are built with `release-build.ps1` (`-Platforms win,osx`).
+For macOS there are untested, unsigned portable builds (`slop-osx-arm64-portable.zip` for Apple Silicon, `slop-osx-x64-portable.zip` for Intel) without auto-updates; after extracting, run `xattr -cr slop` once, then start `slop/osu!`. Releases are built with `release-build.ps1` (`-Platforms win,linux,osx`), which runs on Windows and Linux.
 
 ### Linux
 
-There are no Linux releases (building them lags my whole PC), so you'll have to build it yourself (it won't update itself either).
+If the [latest release](https://github.com/wuaht/osu/releases/latest) has a `slop.AppImage`, make it executable and start it; it updates itself. Otherwise (or for development) build it yourself, such a build doesn't update itself:
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (e.g. `sudo apt install dotnet-sdk-10.0`, `sudo pacman -S dotnet-sdk` or via [dotnet-install](https://learn.microsoft.com/dotnet/core/install/linux-scripted-manual#scripted-install)) and git.
 2. Clone everything next to each other:
@@ -76,6 +76,8 @@ dotnet publish osu.Desktop/osu.Desktop.csproj -c Release -r linux-x64 --self-con
 4. Start it with `~/slop/osu!`.
     
 To update, run `git pull` in all three folders (plus `git submodule update` in `osu`) and run the `dotnet publish` command again.
+
+For development, `scripts/run.sh` has all the Rider run configurations (client, tests, benchmarks, osu!fps DLL, installer and releases). Run it without arguments for a menu, or with `--help` for the options. The osu!fps and release ones need PowerShell (`dotnet tool install -g powershell --version '7.6.*'`), AppImages also need `squashfs-tools`.
 
 ## Contributing
 
